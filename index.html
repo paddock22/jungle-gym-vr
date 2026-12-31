@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jungle Gym VR</title>
+<meta name="claude:search" content="A virtual reality playground game for a Meta Quest headset. You have no legs: you run, jump and climb by pushing off the ground, walls, bars and trees with your hands. It has a tower, a slide, a rope bridge, monkey bars, a climbing dome and a bar cube. It can also be looked at on a computer with the keyboard and mouse.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#d9482f">
+<link rel="stylesheet" crossorigin="anonymous" href="https://fonts.googleapis.com/css2?family=Titan+One&family=Nunito:wght@600;800&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;overflow:hidden;background:#7cc8e8;color:#1c2b22;color-scheme:light;font:600 17px/1.45 Nunito,system-ui,sans-serif}
+canvas{position:fixed;inset:0;display:block;touch-action:none}
+#menu{position:fixed;left:clamp(16px,5vw,72px);bottom:clamp(16px,7vh,72px);width:min(430px,calc(100vw - 32px));background:#fff6de;border-radius:22px;padding:26px 28px;box-shadow:0 10px 0 #d9482f}
+h1{margin:0 0 8px;font:400 clamp(38px,7vw,52px)/1 "Titan One",Nunito,sans-serif;color:#d9482f}
+#menu p{margin:0 0 16px}
+button{font:400 20px/1 "Titan One",Nunito,sans-serif;min-height:52px;padding:0 22px;border:0;border-radius:14px;cursor:pointer;background:#1d6fc4;color:#fff}
+button:hover{filter:brightness(1.08)}
+button:focus-visible{outline:4px solid #ffc21f;outline-offset:2px}
+button:disabled{background:#cfc6ae;color:#5d5747;cursor:default;filter:none}
+#look{background:#fff;color:#1d6fc4;box-shadow:inset 0 0 0 3px #1d6fc4}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+#menu #status{margin:14px 0 0;font-size:15px}
+#keys{position:fixed;left:16px;bottom:16px;margin:0;background:#fff6de;padding:8px 14px;border-radius:12px;font-size:15px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div id="menu">
+  <h1>Jungle Gym</h1>
+  <p>You have no legs. Push off the ground with your hands to run and jump. To climb, press your hands against something and pull down.</p>
+  <div class="row">
+    <button id="enter" disabled>Enter VR</button>
+    <button id="look">Look around here</button>
+  </div>
+  <p id="status">Checking for a headset...</p>
+</div>
+<p id="keys" hidden>W A S D to move, Space to jump, drag or move the mouse to look, Esc for the menu</p>
+
+<script crossorigin="anonymous" src="https://cdn.jsdelivr.net/npm/three@0.159.0/build/three.min.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const V3 = THREE.Vector3;
+const v3 = (x, y, z) => new V3(x, y, z);
+
+/* ================= NUMBERS TO TUNE =================
+   These decide how moving feels. */
+const FEEL = {
+  gravity: 9.8,
+  jumpPower: 1.1,     // your push gets multiplied by this when you let go
+  maxJump: 6.5,       // fastest a push can throw you (meters per second)
+  minPush: 0.4,       // slower pushes than this do not throw you
+  pushMemory: 0.09,   // seconds of movement that count as "your push"
+  handSlip: 0.03,     // how much hands slide on things (0 = glued)
+  handSize: 0.05,
+  armLength: 1.4,
+  unstick: 1.0,       // a stuck hand lets go when your real hand is this far away
+  headSize: 0.13,
+  bodySize: 0.20,
+  bodyDrop: 0.36,     // how far the body is under the head
+  groundDrag: 4,
+  slideDrag: 0.25,
+  turn: Math.PI / 4,
+};
+const START = v3(0, 1.1, 15);
+const EDGE = 20.7;
+
+/* ================= THE WORLD =================
+   Every box, bar and ball is added once and is used both for
+   drawing and for touching, so they always match. */
+const solids = [];
+const mesh = { pos: [], nor: [], col: [] };
+const C = { red: '#e23d2c', yellow: '#ffc021', blue: '#1f78d6', orange: '#ff7a1c', teal: '#12a594', wood: '#c8894b',
+  darkWood: '#87542d', leaf: '#3c9440', leaf2: '#62b53d', wall: '#efdfbd', wallTop: '#d9482f', stone: '#a3a59b' };
+
+function draw(geo, matrix, color) {
+  const g = geo.index ? geo.toNonIndexed() : geo;
+  g.applyMatrix4(matrix);
+  const p = g.attributes.position.array, n = g.attributes.normal.array, c = new THREE.Color(color);
+  for (let i = 0; i < p.length; i += 3) {
+    mesh.pos.push(p[i], p[i + 1], p[i + 2]);
+    mesh.nor.push(n[i], n[i + 1], n[i + 2]);
+    mesh.col.push(c.r, c.g, c.b);
+  }
+}
+const ONE = v3(1, 1, 1), UP = v3(0, 1, 0);
+
+function box(x, y, z, w, h, d, color, o = {}) {
+  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(o.rx || 0, o.ry || 0, o.rz || 0));
+  const c = v3(x, y, z);
+  draw(new THREE.BoxGeometry(w, h, d), new THREE.Matrix4().compose(c, q, ONE), color);
+  if (!o.ghost) solids.push({ kind: 0, c, inv: q.clone().invert(), hx: w / 2, hy: h / 2, hz: d / 2, R: Math.hypot(w, h, d) / 2, slick: !!o.slick });
+}
+function bar(a, b, r, color, ghost) {
+  const d = b.clone().sub(a), len = d.length(), c = a.clone().add(b).multiplyScalar(0.5);
+  const q = new THREE.Quaternion().setFromUnitVectors(UP, d.clone().normalize());
+  draw(new THREE.CapsuleGeometry(r, len, 3, r > 0.25 ? 12 : 8), new THREE.Matrix4().compose(c, q, ONE), color);
+  if (!ghost) solids.push({ kind: 1, c, a: a.clone(), d, dd: d.lengthSq(), r, R: len / 2 + r });
+}
+function ball(x, y, z, r, color, ghost) {
+  const c = v3(x, y, z);
+  draw(new THREE.IcosahedronGeometry(r, 2), new THREE.Matrix4().compose(c, new THREE.Quaternion(), ONE), color);
+  if (!ghost) solids.push({ kind: 2, c, r, R: r });
+}
+let seed = 7;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+function tree(x, z, h, r = 0.34) {
+  bar(v3(x, 0, z), v3(x, h, z), r, C.darkWood);
+  let turn = rnd() * 6.28;
+  for (let y = 2; y < h - 1; y += 1.15) {
+    turn += 2.2;
+    const L = 1.5 + rnd() * 0.7;
+    bar(v3(x, y, z), v3(x + Math.cos(turn) * L, y + 0.45, z + Math.sin(turn) * L), 0.14, C.darkWood);
+  }
+  ball(x, h + 0.7, z, 1.7, C.leaf);
+  for (let i = 0; i < 4; i++) {
+    const a = turn + i * 1.57;
+    ball(x + Math.cos(a) * 1.4, h + 0.1 + rnd() * 0.6, z + Math.sin(a) * 1.4, 1.05 + rnd() * 0.35, i % 2 ? C.leaf : C.leaf2);
+  }
+}
+// a square floor with a square hole in one corner, so you can climb up through it
+function floorWithHole(cx, y, cz, half, hole, sx, sz, color) {
+  const keep = half * 2 - hole;
+  box(cx, y - 0.1, cz - sz * hole / 2, half * 2, 0.2, keep, color);
+  box(cx - sx * hole / 2, y - 0.1, cz + sz * keep / 2, keep, 0.2, hole, color);
+}
+
+function buildWorld() {
+  // walls around the yard
+  for (const s of [-1, 1]) {
+    box(s * 20.4, 2.5, 0, 0.6, 5, 41.4, C.wall);
+    box(s * 20.4, 5.1, 0, 0.9, 0.25, 41.7, C.wallTop);
+    box(0, 2.5, s * 20.4, 40.2, 5, 0.6, C.wall);
+    box(0, 5.1, s * 20.4, 40.0, 0.25, 0.9, C.wallTop);
+  }
+  // climbing holds on the left wall
+  const holds = [C.red, C.blue, C.yellow, C.teal, C.orange];
+  for (let row = 0; row < 7; row++) for (let i = 0; i < 9; i++)
+    ball(-20.08, 0.7 + row * 0.62, -5 + i * 0.75 + (row % 2) * 0.37 + rnd() * 0.15, 0.13 + rnd() * 0.05, holds[(row * 2 + i) % 5]);
+
+  // the tower
+  const tx = 0, tz = -2, H = 2.4;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) bar(v3(tx + sx * H, 0, tz + sz * H), v3(tx + sx * H, 8.1, tz + sz * H), 0.13, C.red);
+  floorWithHole(tx, 2.1, tz, H, 1.7, 1, 1, C.wood);
+  floorWithHole(tx, 4.2, tz, H, 1.7, -1, 1, C.wood);
+  floorWithHole(tx, 6.3, tz, H, 1.7, 1, -1, C.wood);
+  for (let y = 0.5; y < 6.2; y += 0.5) box(H + 0.08, y, tz, 0.26, 0.07, 2 * H - 0.2, C.yellow); // flat, so hands can rest on them
+  for (const y of [2.1, 6.3]) bar(v3(-H, y + 0.55, tz - H), v3(-H, y + 0.55, tz + H), 0.05, C.yellow);
+  box(-1.45, 8.75, tz, 3.6, 0.16, 5.8, C.blue, { rz: 0.55 });
+  box(1.45, 8.75, tz, 3.6, 0.16, 5.8, C.blue, { rz: -0.55 });
+
+  // the slide
+  const drop = 4.05, run = 7.4, ang = Math.atan2(drop, run), len = Math.hypot(drop, run), mx = -H - run / 2;
+  box(mx, drop / 2 + 0.03, tz, len, 0.16, 1.5, C.yellow, { rz: ang, slick: true });
+  for (const s of [-1, 1]) box(mx - Math.sin(ang) * 0.15, drop / 2 + 0.17, tz + s * 0.81, len, 0.44, 0.12, C.orange, { rz: ang, slick: true });
+  for (const s of [-1, 1]) bar(v3(mx, 0, tz + s * 0.7), v3(mx, drop / 2 - 0.15, tz + s * 0.7), 0.09, C.red);
+
+  // stepping blocks up to the first floor
+  [[-1.6, 9.2, 0.6], [-3.6, 7.6, 1.1], [-4.4, 5.2, 1.6], [-3.2, 3.0, 2.1]].forEach(([x, z, h], i) =>
+    box(x, h / 2, z, 1.25, h, 1.25, [C.teal, C.orange, C.blue, C.red][i], { ry: i * 0.35 }));
+
+  // the big tree with a deck, and the bridge to it
+  const bz = -15.2;
+  bar(v3(0, 0, bz), v3(0, 9.5, bz), 0.6, C.darkWood);
+  for (const s of [-1, 1]) {
+    box(s * 1.6, 4.1, bz, 1.9, 0.2, 5.1, C.wood);
+    box(0, 4.1, bz + s * 1.6, 1.3, 0.2, 1.9, C.wood);
+  }
+  for (let i = 0; i < 6; i++) {
+    const a = i * 1.05 + 0.4, y = 5.2 + i * 0.62;
+    bar(v3(0, y, bz), v3(Math.cos(a) * 2.7, y + 0.6, bz + Math.sin(a) * 2.7), 0.18, C.darkWood);
+  }
+  ball(0, 10.8, bz, 2.6, C.leaf);
+  for (let i = 0; i < 6; i++) ball(Math.cos(i * 1.05) * 2.6, 9.9 + (i % 2) * 0.7, bz + Math.sin(i * 1.05) * 2.6, 1.6, i % 2 ? C.leaf : C.leaf2);
+  const from = tz - H, to = bz + 2.55, N = 14;
+  const sag = t => 4.15 - Math.sin(t * Math.PI) * 0.75;
+  for (let i = 0; i < N; i++) {
+    const t = (i + 0.5) / N;
+    box(0, sag(t), from + (to - from) * t, 1.5, 0.1, 0.44, i % 2 ? C.wood : C.darkWood);
+  }
+  for (const s of [-1, 1]) for (let i = 0; i < 7; i++) {
+    const a = i / 7, b = (i + 1) / 7;
+    bar(v3(s * 0.85, sag(a) + 0.75, from + (to - from) * a), v3(s * 0.85, sag(b) + 0.75, from + (to - from) * b), 0.045, C.yellow);
+  }
+
+  // the bar cube, a real jungle gym
+  const gx = 11, gz = -5.5, S = 1.25;
+  const cubeColors = [C.blue, C.yellow, C.red];
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+    const a = (i - 1.5) * S, b = (j - 1.5) * S, e = 1.5 * S;
+    bar(v3(gx + a, 0, gz + b), v3(gx + a, 3 * S + 0.02, gz + b), 0.055, cubeColors[0]);
+    if (j) {
+      bar(v3(gx - e, j * S, gz + a), v3(gx + e, j * S, gz + a), 0.055, cubeColors[1]);
+      bar(v3(gx + a, j * S, gz - e), v3(gx + a, j * S, gz + e), 0.055, cubeColors[2]);
+    }
+  }
+
+  // the climbing dome
+  const dx = -12, dz = 9.5, R = 3.5, sides = 10;
+  const spot = (ring, i) => { const e = ring / 4 * Math.PI / 2, a = (i + (ring % 2) / 2) / sides * Math.PI * 2; return v3(dx + Math.cos(a) * Math.cos(e) * R, Math.sin(e) * R, dz + Math.sin(a) * Math.cos(e) * R); };
+  for (let ring = 0; ring < 4; ring++) for (let i = 0; i < sides; i++) {
+    const p = spot(ring, i);
+    if (ring) bar(p, spot(ring, i + 1), 0.055, C.orange);
+    if (ring < 3) { bar(p, spot(ring + 1, i), 0.055, C.teal); bar(p, spot(ring + 1, i + (ring % 2 ? 1 : -1)), 0.055, C.teal); }
+  }
+
+  // monkey bars
+  const my = 2.35;
+  for (const x of [5, 13]) {
+    box(x + (x < 9 ? -0.9 : 0.9), 0.4, 5, 1.6, 0.8, 2, C.wood);
+    for (const s of [-1, 1]) bar(v3(x, 0, 5 + s * 0.75), v3(x, my, 5 + s * 0.75), 0.09, C.red);
+  }
+  for (const s of [-1, 1]) bar(v3(5, my, 5 + s * 0.75), v3(13, my, 5 + s * 0.75), 0.06, C.red);
+  for (let i = 0; i <= 13; i++) bar(v3(5 + i * 8 / 13, my, 4.25), v3(5 + i * 8 / 13, my, 5.75), 0.05, C.yellow);
+
+  // two walls close together: push on both to climb
+  for (const s of [-1, 1]) box(-11, 2.6, -13.5 + s * 0.78, 5, 5.2, 0.4, s > 0 ? C.blue : C.orange);
+  box(-14.6, 5.1, -13.5, 2.2, 0.2, 3, C.wood);
+  for (const s of [-1, 1]) bar(v3(-15.4, 0, -13.5 + s * 1.3), v3(-15.4, 5, -13.5 + s * 1.3), 0.12, C.red);
+
+  // the tunnel
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4;
+    box(9.5, 1.02 + Math.sin(a) * 0.95, 11.5 + Math.cos(a) * 0.95, 5.5, 0.88, 0.1, i % 2 ? C.teal : C.yellow, { rx: -a });
+  }
+
+  // trees and rocks
+  [[7, -16, 6.5], [15.5, -14.5, 7.5], [17, 3.5, 6], [15.5, 15.5, 7], [-17, -9.5, 6.5], [-6.5, 16, 6], [-6.4, -8.6, 7]].forEach(t => tree(...t));
+  [[4.5, 15.5, 0.9], [6, 16.3, 0.6], [-17, 1.5, 1.1], [17, -8.5, 1.2]].forEach(([x, z, r]) => ball(x, r * 0.35, z, r, C.stone));
+
+  // sign near the start
+  box(-2.7, 1.35, 11.4, 2.72, 1.62, 0.12, C.darkWood, { ry: 0.5 });
+  for (const s of [-1, 1]) bar(v3(-2.7 + s * 1.05 * Math.cos(0.5), 0, 11.4 - s * 1.05 * Math.sin(0.5)), v3(-2.7 + s * 1.05 * Math.cos(0.5), 0.6, 11.4 - s * 1.05 * Math.sin(0.5)), 0.08, C.darkWood);
+
+  // hills and trees outside, only to look at
+  for (let i = 0; i < 26; i++) {
+    const a = i / 26 * 6.283 + rnd() * 0.15, d = 55 + rnd() * 22, r = 11 + rnd() * 9;
+    ball(Math.cos(a) * d, -r * 0.45, Math.sin(a) * d, r, i % 2 ? '#5c9f52' : '#4c8f58', true);
+  }
+  for (let i = 0; i < 44; i++) {
+    const a = i / 44 * 6.283 + rnd() * 0.1, d = 28 + rnd() * 13, h = 4.5 + rnd() * 4, x = Math.cos(a) * d * 1.05, z = Math.sin(a) * d * 1.05;
+    bar(v3(x, 0, z), v3(x, h, z), 0.35, C.darkWood, true);
+    ball(x, h + 0.9, z, 2.1 + rnd(), i % 3 ? C.leaf : C.leaf2, true);
+  }
+}
+buildWorld();
+
+/* ================= TOUCHING =================
+   distance(p) = how far p is from the nearest thing. */
+let near = solids, nearest = null;
+function gather(p, reach) { near = solids.filter(s => s.c.distanceTo(p) - s.R < reach); }
+const tq = v3();
+function distance(p) {
+  let best = p.y; nearest = null;
+  for (const s of near) {
+    const bx = p.x - s.c.x, by = p.y - s.c.y, bz = p.z - s.c.z, lim = best + s.R;
+    if (lim > 0 && bx * bx + by * by + bz * bz > lim * lim) continue;
+    let d;
+    if (s.kind === 0) {
+      tq.set(bx, by, bz).applyQuaternion(s.inv);
+      const x = Math.abs(tq.x) - s.hx, y = Math.abs(tq.y) - s.hy, z = Math.abs(tq.z) - s.hz;
+      d = Math.hypot(Math.max(x, 0), Math.max(y, 0), Math.max(z, 0)) + Math.min(Math.max(x, y, z), 0);
+    } else if (s.kind === 1) {
+      const ax = p.x - s.a.x, ay = p.y - s.a.y, az = p.z - s.a.z;
+      const t = Math.min(1, Math.max(0, (ax * s.d.x + ay * s.d.y + az * s.d.z) / s.dd));
+      d = Math.hypot(ax - s.d.x * t, ay - s.d.y * t, az - s.d.z * t) - s.r;
+    } else d = Math.hypot(bx, by, bz) - s.r;
+    if (d < best) { best = d; nearest = s; }
+  }
+  return best;
+}
+const tn = v3();
+function normalAt(p, out) {
+  const e = 0.002;
+  tn.set(p.x + e, p.y, p.z); const x = distance(tn); tn.x = p.x - e; const x2 = distance(tn);
+  tn.set(p.x, p.y + e, p.z); const y = distance(tn); tn.y = p.y - e; const y2 = distance(tn);
+  tn.set(p.x, p.y, p.z + e); const z = distance(tn); tn.z = p.z - e; const z2 = distance(tn);
+  out.set(x - x2, y - y2, z - z2);
+  return out.lengthSq() < 1e-12 ? out.set(0, 1, 0) : out.normalize();
+}
+// moves a ball from `from` by `delta` and stops it at the first thing it hits
+const sDir = v3(), sRem = v3(), sN = v3();
+function sweep(from, delta, r, slip, out) {
+  out.copy(from);
+  let d = distance(out) - r, hit = false;
+  if (d < 0) out.addScaledVector(normalAt(out, sN), -d);
+  sRem.copy(delta);
+  for (let pass = 0; pass < 2; pass++) {
+    const len = sRem.length();
+    if (len < 1e-6) break;
+    sDir.copy(sRem).multiplyScalar(1 / len);
+    let t = 0, blocked = false;
+    for (let i = 0; i < 90 && t < len; i++) {
+      d = distance(out) - r;
+      if (d < 0.002 && sDir.dot(normalAt(out, sN)) < -0.01) { blocked = hit = true; break; }
+      const step = Math.min(Math.max(d, 0.004), len - t);
+      out.addScaledVector(sDir, step); t += step;
+    }
+    if (!blocked) break;
+    sRem.copy(sDir).multiplyScalar(len - t);
+    sRem.addScaledVector(sN, -sRem.dot(sN)).multiplyScalar(slip);
+  }
+  return hit;
+}
+
+/* ================= THE PLAYER ================= */
+const player = {
+  pos: v3(), yaw: 0, vel: v3(), ready: false, grounded: false,
+  headLocal: v3(), head: v3(), lastHead: v3(), lastPos: v3(), history: [],
+  hands: [0, 1].map(() => ({ on: false, local: v3(), now: v3(), last: v3(), push: v3(), touching: false, was: false, fresh: true })),
+};
+const toWorld = (local, out) => out.copy(local).applyAxisAngle(UP, player.yaw).add(player.pos);
+
+function placePlayer(at, faceYaw, headYaw = 0) {
+  player.yaw = faceYaw - headYaw;
+  player.pos.set(0, 0, 0);
+  toWorld(player.headLocal, player.head);
+  player.pos.copy(at).sub(player.head);
+  player.vel.set(0, 0, 0); player.history.length = 0;
+  player.lastPos.copy(player.pos);
+  toWorld(player.headLocal, player.head); player.lastHead.copy(player.head);
+  for (const h of player.hands) { h.fresh = true; h.touching = h.was = false; }
+  player.ready = true;
+}
+function turnPlayer(angle) {
+  toWorld(player.headLocal, player.head);
+  const keep = player.head.clone();
+  player.yaw += angle;
+  toWorld(player.headLocal, player.head);
+  player.pos.add(keep.sub(player.head));
+  player.vel.applyAxisAngle(UP, angle);
+  for (const s of player.history) s.v.applyAxisAngle(UP, angle);
+  player.lastPos.copy(player.pos);
+  for (const h of player.hands) { h.fresh = true; h.was = false; }
+}
+
+const pc = v3(), pn = v3();
+function moveBody(dt) {
+  const P = player, vel = P.vel;
+  vel.y -= FEEL.gravity * dt;
+  if (vel.length() > 16) vel.setLength(16);
+  const n = Math.max(1, Math.ceil(vel.length() * dt / 0.05));
+  P.grounded = false; let slick = false;
+  for (let i = 0; i < n; i++) {
+    P.pos.addScaledVector(vel, dt / n);
+    for (let k = 0; k < 2; k++) for (const part of [0, 1]) {
+      const r = part ? FEEL.bodySize : FEEL.headSize;
+      toWorld(P.headLocal, pc); if (part) pc.y -= FEEL.bodyDrop;
+      const d = distance(pc) - r;
+      if (d >= 0) continue;
+      const what = nearest;
+      normalAt(pc, pn);
+      P.pos.addScaledVector(pn, -d);
+      const into = vel.dot(pn);
+      if (into < 0) vel.addScaledVector(pn, -into);
+      if (part && pn.y > 0.5) { P.grounded = true; slick = !!(what && what.slick); }
+    }
+  }
+  if (P.grounded) vel.multiplyScalar(Math.exp(-(slick ? FEEL.slideDrag : FEEL.groundDrag) * dt));
+}
+
+const move = v3(), delta = v3(), end = v3(), avg = v3();
+let onTouch = () => {};
+function handNow(h) {
+  toWorld(h.local, h.now);
+  delta.copy(h.now).sub(player.head);
+  if (delta.length() > FEEL.armLength) h.now.copy(player.head).add(delta.setLength(FEEL.armLength));
+}
+function moveHands(dt) {
+  const P = player;
+  toWorld(P.headLocal, P.head);
+  for (const h of P.hands) {
+    h.push.set(0, 0, 0); h.touching = false;
+    if (!h.on) { h.fresh = true; h.was = false; continue; }
+    handNow(h);
+    if (h.fresh) { // a hand that just appeared starts at the head, so it can never start behind a wall
+      sweep(P.head, delta.copy(h.now).sub(P.head), FEEL.handSize, 0, end);
+      h.last.copy(end); h.fresh = false;
+    }
+    delta.copy(h.now).sub(h.last); delta.y -= 2 * FEEL.gravity * dt * dt;
+    if (sweep(h.last, delta, FEEL.handSize, FEEL.handSlip, end)) {
+      h.push.copy(h.was ? h.last : end).sub(h.now);
+      h.hitSpeed = P.vel.length() + delta.length() / dt * 0.25;
+      P.vel.set(0, 0, 0); h.touching = true;
+    }
+  }
+  const [L, R] = P.hands;
+  const both = (L.touching || L.was) && (R.touching || R.was);
+  move.copy(L.push).add(R.push); if (both) move.multiplyScalar(0.5);
+
+  // the head may not be pushed through things
+  delta.copy(P.head).add(move).sub(P.lastHead);
+  if (sweep(P.lastHead, delta, FEEL.headSize, FEEL.handSlip, end)) move.copy(end).sub(P.head);
+  P.pos.add(move);
+  toWorld(P.headLocal, P.head); P.lastHead.copy(P.head);
+
+  for (const h of P.hands) {
+    if (!h.on) continue;
+    handNow(h);
+    delta.copy(h.now).sub(h.last);
+    if (sweep(h.last, delta, FEEL.handSize, both ? 0 : FEEL.handSlip, end)) { h.last.copy(end); h.touching = true; }
+    else h.last.copy(h.now);
+  }
+
+  // remember how fast we moved, and throw the player when they push off
+  P.history.push({ v: P.pos.clone().sub(P.lastPos).multiplyScalar(1 / dt), dt });
+  P.lastPos.copy(P.pos);
+  let total = 0; for (const s of P.history) total += s.dt;
+  while (P.history.length > 2 && total - P.history[0].dt > FEEL.pushMemory) total -= P.history.shift().dt;
+  avg.set(0, 0, 0); for (const s of P.history) avg.addScaledVector(s.v, s.dt / total);
+  if (L.touching || R.touching) {
+    const speed = avg.length();
+    if (speed > FEEL.minPush) P.vel.copy(avg).setLength(Math.min(speed * FEEL.jumpPower, FEEL.maxJump));
+  }
+
+  P.hands.forEach((h, i) => {
+    if (!h.on) return;
+    if (h.touching && h.now.distanceTo(h.last) > FEEL.unstick) {
+      delta.copy(h.now).sub(P.head);
+      if (!sweep(P.head, delta, FEEL.handSize, 0, end)) { h.last.copy(h.now); h.touching = false; }
+    }
+    if (h.touching && !h.was) onTouch(i, h.hitSpeed || 1);
+    h.was = h.touching;
+  });
+}
+function keepInside() {
+  const P = player;
+  toWorld(P.headLocal, P.head);
+  for (const k of ['x', 'z']) {
+    const over = Math.abs(P.head[k]) - EDGE;
+    if (over > 0) { const s = Math.sign(P.head[k]); P.pos[k] -= s * over; if (P.vel[k] * s > 0) P.vel[k] = 0; }
+  }
+  if (P.head.y < -3 || !isFinite(P.head.y)) placePlayer(START, 0);
+}
+function stepVR(dt) {
+  toWorld(player.headLocal, player.head);
+  gather(player.head, 3.2);
+  moveBody(dt); moveHands(dt); keepInside();
+}
+
+/* ================= DRAWING ================= */
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.xr.enabled = true;
+renderer.xr.setReferenceSpaceType('local-floor');
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog('#cfe9ee', 30, 120);
+const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 260);
+const rig = new THREE.Group(); rig.add(camera); scene.add(rig);
+
+scene.add(new THREE.HemisphereLight('#d8efff', '#86a05a', 1.7));
+const sun = new THREE.DirectionalLight('#ffe9c0', 2.6);
+sun.position.set(24, 38, 20); sun.castShadow = true;
+Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 32, bottom: -32, near: 5, far: 95 });
+sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
+scene.add(sun);
+
+// a faint checker on everything, so you can feel how fast you move
+const paint = new THREE.MeshLambertMaterial({ vertexColors: true });
+paint.onBeforeCompile = s => {
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;')
+    .replace('#include <color_fragment>', '#include <color_fragment>\nvec3 k = floor(vW * 1.0 + 0.013); diffuseColor.rgb *= 1.0 - 0.09 * mod(k.x + k.y + k.z, 2.0);');
+};
+{
+  const ground = new THREE.CircleGeometry(130, 48).rotateX(-Math.PI / 2);
+  draw(ground, new THREE.Matrix4(), '#69a848');
+  const mat = (x, z, r, c, i) => draw(new THREE.CircleGeometry(r, 40).rotateX(-Math.PI / 2), new THREE.Matrix4().makeTranslation(x, 0.012 + i * 0.004, z), c);
+  [[0, -2, 5.2, '#e0b878'], [11, -5.5, 4, '#e59a6a'], [-12, 9.5, 5, '#e0b878'], [0, 15, 2.6, '#f2cf6b'], [9, 5, 5, '#d8a06c'], [-11, -13.5, 4.2, '#e59a6a']].forEach((m, i) => mat(...m, i));
+  const g = new THREE.BufferGeometry();
+  for (const [name, a] of [['position', mesh.pos], ['normal', mesh.nor], ['color', mesh.col]]) g.setAttribute(name, new THREE.Float32BufferAttribute(a, 3));
+  const m = new THREE.Mesh(g, paint); m.castShadow = m.receiveShadow = true; scene.add(m);
+}
+{ // sky
+  const g = new THREE.SphereGeometry(230, 32, 20), p = g.attributes.position, c = [];
+  const low = new THREE.Color('#ffe7bd'), mid = new THREE.Color('#9fd8ec'), top = new THREE.Color('#2f8fd3'), k = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const h = Math.max(0, p.getY(i) / 230);
+    h < 0.25 ? k.copy(low).lerp(mid, h / 0.25) : k.copy(mid).lerp(top, (h - 0.25) / 0.75);
+    c.push(k.r, k.g, k.b);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+  scene.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false })));
+  const puff = new THREE.IcosahedronGeometry(1, 2), white = new THREE.MeshBasicMaterial({ color: '#fffaf0', fog: false });
+  for (let i = 0; i < 9; i++) for (let j = 0; j < 4; j++) {
+    const a = i * 0.7 + 0.2, m = new THREE.Mesh(puff, white);
+    m.position.set(Math.cos(a) * 150 + j * 9 - 13, 52 + (i % 3) * 13 + (j % 2) * 3, Math.sin(a) * 150);
+    m.scale.set(9 + j % 3 * 3, 4 + j % 2 * 2, 8); scene.add(m);
+  }
+}
+// the sign
+function drawSign() {
+  const c = document.createElement('canvas'); c.width = 1280; c.height = 740;
+  const x = c.getContext('2d');
+  x.fillStyle = '#fff6de'; x.fillRect(0, 0, 1280, 740);
+  x.fillStyle = '#d9482f'; x.font = '92px "Titan One", sans-serif'; x.fillText('How to move', 60, 125);
+  x.fillStyle = '#1c2b22'; x.font = '800 54px Nunito, sans-serif';
+  ['Run and jump: slap the ground and', 'push it behind you, like a monkey.', 'Climb: press your hands on something', 'and pull down.', 'Right stick: turn', 'Hold A or X: back to the start'].forEach((t, i) => x.fillText(t, 60, 225 + i * 78 + (i > 1) * 14 + (i > 3) * 14));
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.56, 1.48), new THREE.MeshBasicMaterial({ map: drawSign() }));
+sign.position.set(-2.7 + Math.sin(0.5) * 0.065, 1.35, 11.4 + Math.cos(0.5) * 0.065); sign.rotation.y = 0.5; scene.add(sign);
+if (document.fonts) Promise.all([document.fonts.load('92px "Titan One"'), document.fonts.load('800 54px Nunito')]).then(() => { sign.material.map = drawSign(); }).catch(() => {});
+
+// your gloves
+const gloves = [0, 1].map(i => {
+  const g = new THREE.Group(), side = i ? -1 : 1;
+  const skin = new THREE.MeshLambertMaterial({ color: '#ff7a1c' }), cuff = new THREE.MeshLambertMaterial({ color: '#fff6de' });
+  const add = (geo, m, x, y, z, rx = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); g.add(o); return o; };
+  add(new THREE.SphereGeometry(0.05, 14, 10), skin, 0, 0, 0).scale.set(0.62, 0.95, 1.05);
+  const finger = new THREE.CapsuleGeometry(0.0135, 0.045, 3, 8);
+  for (let f = 0; f < 4; f++) add(finger, skin, 0, 0.03 - f * 0.022, -0.068 + Math.abs(f - 1.3) * 0.006, Math.PI / 2);
+  add(finger, skin, side * 0.024, 0.042, -0.018, Math.PI / 3);
+  add(new THREE.CylinderGeometry(0.036, 0.042, 0.045, 14), cuff, 0, 0, 0.062, Math.PI / 2);
+  g.visible = false; scene.add(g); return g;
+});
+
+/* ================= SOUND AND BUZZ ================= */
+let audio = null; const pads = [null, null];
+function startAudio() { try { audio = audio || new (window.AudioContext || webkitAudioContext)(); audio.resume(); } catch (e) { audio = null; } }
+onTouch = (i, speed) => {
+  const power = Math.min(1, 0.25 + speed / 9);
+  const buzz = pads[i] && pads[i].hapticActuators && pads[i].hapticActuators[0];
+  if (buzz && buzz.pulse) try { const b = buzz.pulse(power * 0.6, 35); if (b && b.catch) b.catch(() => {}); } catch (e) {}
+  if (!audio) return;
+  const t = audio.currentTime, o = audio.createOscillator(), g = audio.createGain();
+  o.type = 'triangle'; o.frequency.setValueAtTime(190 + Math.random() * 60, t); o.frequency.exponentialRampToValueAtTime(70, t + 0.09);
+  g.gain.setValueAtTime(power * 0.35, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+  o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.13);
+};
+
+/* ================= VR ================= */
+let inVR = false, turned = false, holdHome = 0;
+const e1 = new THREE.Euler(), q1 = new THREE.Quaternion(), qYaw = new THREE.Quaternion();
+function frameVR(frame, dt) {
+  const space = renderer.xr.getReferenceSpace();
+  const pose = space && frame.getViewerPose(space);
+  if (!pose) return;
+  const p = pose.transform.position, o = pose.transform.orientation;
+  player.headLocal.set(p.x, p.y, p.z);
+  if (!player.ready) placePlayer(START, 0, e1.setFromQuaternion(q1.set(o.x, o.y, o.z, o.w), 'YXZ').y);
+
+  for (const h of player.hands) h.seen = false;
+  let home = false;
+  for (const src of frame.session.inputSources) {
+    const i = src.handedness === 'left' ? 0 : src.handedness === 'right' ? 1 : -1;
+    if (i < 0) continue;
+    const pad = src.gamepad; pads[i] = pad || null;
+    if (pad) {
+      if (pad.buttons[4] && pad.buttons[4].pressed) home = true;
+      if (i === 1) {
+        const x = pad.axes.length > 2 ? pad.axes[2] : pad.axes[0] || 0;
+        if (Math.abs(x) > 0.7 && !turned) { turned = true; turnPlayer(-Math.sign(x) * FEEL.turn); }
+        if (Math.abs(x) < 0.3) turned = false;
+      }
+    }
+    const grip = frame.getPose(src.gripSpace || src.targetRaySpace, space);
+    if (!grip) continue;
+    const h = player.hands[i], a = grip.transform.position, b = grip.transform.orientation;
+    h.local.set(a.x, a.y, a.z); h.seen = true;
+    gloves[i].quaternion.set(b.x, b.y, b.z, b.w);
+  }
+  for (const h of player.hands) h.on = h.seen;
+  holdHome = home ? holdHome + dt : 0;
+  if (holdHome > 0.6) { placePlayer(START, player.yaw); holdHome = -1e9; }
+
+  stepVR(dt);
+  rig.position.copy(player.pos); rig.rotation.y = player.yaw;
+  qYaw.setFromAxisAngle(UP, player.yaw);
+  player.hands.forEach((h, i) => { gloves[i].visible = h.on; gloves[i].position.copy(h.last); gloves[i].quaternion.premultiply(qYaw); });
+}
+async function enterVR(auto) {
+  startAudio();
+  let session = null;
+  try {
+    session = await navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'] });
+    session.addEventListener('end', () => { inVR = false; player.ready = false; gloves.forEach(g => g.visible = false); show('menu'); });
+    await renderer.xr.setSession(session);
+    if (session.supportedFrameRates && [...session.supportedFrameRates].includes(90) && session.updateTargetFrameRate) session.updateTargetFrameRate(90).catch(() => {});
+    camera.position.set(0, 0, 0); camera.rotation.set(0, 0, 0);
+    player.ready = false; inVR = true; show('vr');
+  } catch (e) {
+    if (session) session.end().catch(() => {});
+    if (auto !== true) say('VR did not start: ' + (e && e.message || e));
+  }
+}
+const say = t => { $('status').textContent = t; };
+async function checkVR() {
+  const rules = document.featurePolicy;
+  if (rules && rules.allowsFeature && rules.features().includes('xr-spatial-tracking') && !rules.allowsFeature('xr-spatial-tracking'))
+    return say('This website does not let pages go into VR. The game itself is fine, it needs a different link.');
+  if (!navigator.xr) return say('No VR in this browser. Open this page in the browser on your Quest.');
+  try {
+    const ok = await navigator.xr.isSessionSupported('immersive-vr');
+    $('enter').disabled = !ok;
+    say(ok ? 'Headset found. Make sure you have room to swing your arms.' : 'No headset found. Open this page in the browser on your Quest.');
+  } catch (e) { say('This website does not let pages go into VR. The game itself is fine, it needs a different link.'); }
+}
+$('enter').onclick = () => enterVR();
+if (navigator.xr && navigator.xr.addEventListener) navigator.xr.addEventListener('devicechange', checkVR);
+// opened as an app from the library: go straight into VR (if the headset says no, the menu stays)
+const isApp = matchMedia('(display-mode: standalone)').matches || window.getDigitalGoodsService !== undefined;
+checkVR().then(() => { if (isApp && !$('enter').disabled) enterVR(true); });
+// keep a copy on the device, only on the game's own website
+if (window.top === window && 'serviceWorker' in navigator && (location.hostname.endsWith('.github.io') || location.hostname === '127.0.0.1'))
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+
+/* ================= LOOKING AROUND ON A COMPUTER ================= */
+let mode = 'menu', lookX = 0, lookY = 0; const keys = {};
+function show(m) { mode = m; $('menu').hidden = m !== 'menu'; $('keys').hidden = m !== 'walk'; }
+$('look').onclick = () => {
+  startAudio(); player.headLocal.set(0, 0, 0); placePlayer(START, 0); lookX = lookY = 0; show('walk'); $('look').blur();
+  try { const l = renderer.domElement.requestPointerLock(); if (l && l.catch) l.catch(() => {}); } catch (e) {}
+};
+addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'Escape' && mode === 'walk') show('menu'); if (mode === 'walk' && e.code === 'Space') e.preventDefault(); });
+addEventListener('keyup', e => { keys[e.code] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+let wasLocked = false;
+document.addEventListener('pointerlockchange', () => { const l = !!document.pointerLockElement; if (wasLocked && !l && mode === 'walk') show('menu'); wasLocked = l; });
+addEventListener('pointermove', e => {
+  if (mode !== 'walk' || !(document.pointerLockElement || e.buttons)) return;
+  lookX -= e.movementX * 0.003; lookY = Math.max(-1.5, Math.min(1.5, lookY - e.movementY * 0.003));
+});
+function frameWalk(dt) {
+  const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0), s = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+  if (f || s) {
+    const want = v3(s, 0, -f).normalize().multiplyScalar(5).applyAxisAngle(UP, lookX), k = Math.min(1, dt * 10);
+    player.vel.x += (want.x - player.vel.x) * k; player.vel.z += (want.z - player.vel.z) * k;
+  }
+  if (keys.Space && player.grounded) player.vel.y = 6.5;
+  toWorld(player.headLocal, player.head); gather(player.head, 3.2);
+  moveBody(dt); keepInside();
+  rig.position.copy(player.head); rig.rotation.y = 0;
+  camera.position.set(0, 0, 0); camera.rotation.set(lookY, lookX, 0, 'YXZ');
+}
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function frameMenu(time) {
+  const a = 0.75 + (calm ? 0 : time * 0.00006);
+  rig.position.set(0, 0, 0); rig.rotation.y = 0;
+  camera.position.set(Math.sin(a) * 19, 13.5, Math.cos(a) * 19 - 1);
+  camera.lookAt(0, 2.2, -2);
+}
+function size() {
+  if (renderer.xr.isPresenting) return;
+  renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / Math.max(1, innerHeight); camera.updateProjectionMatrix();
+}
+addEventListener('resize', size); size();
+
+let before = 0;
+renderer.setAnimationLoop((time, frame) => {
+  const dt = Math.min(1 / 30, Math.max(0.001, (time - before) / 1000)); before = time;
+  if (inVR && frame) frameVR(frame, dt);
+  else if (mode === 'walk') frameWalk(dt);
+  else if (mode === 'menu') frameMenu(time);
+  renderer.render(scene, camera);
+  renderer.shadowMap.autoUpdate = false; // nothing in the world moves, so shadows are drawn once
+});
+window.gym = { FEEL, player, solids, stepVR, placePlayer, turnPlayer, distance, gather, renderer, START };
+}
+</script>
+</body>
+</html>
