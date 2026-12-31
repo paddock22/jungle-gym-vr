@@ -4,41 +4,43 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Jungle Gym VR</title>
-<meta name="claude:search" content="A virtual reality playground game for a Meta Quest headset. You have no legs: you run, jump and climb by pushing off the ground, walls, bars and trees with your hands. It has a tower, a slide, a rope bridge, monkey bars, a climbing dome and a bar cube. It can also be looked at on a computer with the keyboard and mouse.">
+<meta name="claude:search" content="A neon virtual reality climbing game for a Meta Quest headset. You have no legs: you run, jump and climb by pushing off things with your hands, and hold the trigger to grab anything that glows light blue, like rock walls, ropes, monkey bars and a zip line. Collect gold orbs, counted on your left arm. Dark night city look. It can also be looked at on a computer.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
-<meta name="theme-color" content="#d9482f">
-<link rel="stylesheet" crossorigin="anonymous" href="https://fonts.googleapis.com/css2?family=Titan+One&family=Nunito:wght@600;800&display=swap">
+<meta name="theme-color" content="#050712">
+<link rel="stylesheet" crossorigin="anonymous" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Rajdhani:wght@600;700&display=swap">
 <style>
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-body{margin:0;overflow:hidden;background:#7cc8e8;color:#1c2b22;color-scheme:light;font:600 17px/1.45 Nunito,system-ui,sans-serif}
+body{margin:0;overflow:hidden;background:#050712;color:#e2e8f0;color-scheme:dark;font:600 18px/1.4 Rajdhani,system-ui,sans-serif}
 canvas{position:fixed;inset:0;display:block;touch-action:none}
-#menu{position:fixed;left:clamp(16px,5vw,72px);bottom:clamp(16px,7vh,72px);width:min(430px,calc(100vw - 32px));background:#fff6de;border-radius:22px;padding:26px 28px;box-shadow:0 10px 0 #d9482f}
-h1{margin:0 0 8px;font:400 clamp(38px,7vw,52px)/1 "Titan One",Nunito,sans-serif;color:#d9482f}
+#menu{position:fixed;left:clamp(16px,5vw,72px);bottom:clamp(16px,7vh,72px);width:min(440px,calc(100vw - 32px));background:rgba(8,12,28,.92);border:1px solid rgba(0,243,255,.4);border-radius:22px;padding:26px 28px;box-shadow:0 4px 30px rgba(0,0,0,.65),inset 0 0 16px rgba(0,243,255,.08)}
+h1{margin:0 0 10px;font:900 clamp(30px,6.4vw,42px)/1.05 Orbitron,sans-serif;text-transform:uppercase;letter-spacing:.03em;color:#fff;text-shadow:0 0 12px rgba(0,243,255,.85),0 0 26px rgba(0,243,255,.45)}
 #menu p{margin:0 0 16px}
-button{font:400 20px/1 "Titan One",Nunito,sans-serif;min-height:52px;padding:0 22px;border:0;border-radius:14px;cursor:pointer;background:#1d6fc4;color:#fff}
-button:hover{filter:brightness(1.08)}
-button:focus-visible{outline:4px solid #ffc21f;outline-offset:2px}
-button:disabled{background:#cfc6ae;color:#5d5747;cursor:default;filter:none}
-#look{background:#fff;color:#1d6fc4;box-shadow:inset 0 0 0 3px #1d6fc4}
+#menu b{color:#5cf0ff}
+button{font:900 16px/1 Orbitron,sans-serif;letter-spacing:.04em;min-height:52px;padding:0 22px;border:0;border-radius:14px;cursor:pointer;background:linear-gradient(90deg,#22d3ee,#3b82f6);color:#020617;box-shadow:0 0 18px rgba(0,243,255,.45)}
+button:hover{filter:brightness(1.1)}
+button:focus-visible{outline:3px solid #ff007f;outline-offset:3px}
+button:disabled{background:#1e293b;color:#94a3b8;box-shadow:none;cursor:default;filter:none}
+#look{background:rgba(255,0,127,.12);color:#ff8cc3;box-shadow:inset 0 0 0 2px #ff007f}
 .row{display:flex;flex-wrap:wrap;gap:10px}
-#menu #status{margin:14px 0 0;font-size:15px}
-#keys{position:fixed;left:16px;bottom:16px;margin:0;background:#fff6de;padding:8px 14px;border-radius:12px;font-size:15px}
+#menu #status{margin:14px 0 0;font-size:16px;color:#cbd5e1}
+#keys{position:fixed;left:16px;bottom:16px;margin:0;background:rgba(8,12,28,.92);border:1px solid rgba(0,243,255,.34);padding:8px 14px;border-radius:12px;font-size:16px}
+#keys b{color:#fbbf24}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <div id="menu">
   <h1>Jungle Gym</h1>
-  <p>You have no legs. Push off the ground with your hands to run and jump. To climb, press your hands against something and pull down.</p>
+  <p>You have no legs. Push off things with your hands to run, jump and climb. Hold the trigger to grab anything <b>light blue</b>.</p>
   <div class="row">
     <button id="enter" disabled>Enter VR</button>
     <button id="look">Look around here</button>
   </div>
   <p id="status">Checking for a headset...</p>
 </div>
-<p id="keys" hidden>W A S D to move, Space to jump, drag or move the mouse to look, Esc for the menu</p>
+<p id="keys" hidden>Orbs: <b id="orbText">0</b> &nbsp; W A S D to move, Space to jump, drag or move the mouse to look, Esc for the menu</p>
 
 <script crossorigin="anonymous" src="https://cdn.jsdelivr.net/npm/three@0.159.0/build/three.min.js"></script>
 <script>
@@ -65,63 +67,87 @@ const FEEL = {
   groundDrag: 4,
   slideDrag: 0.25,
   turn: Math.PI / 4,
+  grabReach: 0.13,    // how close your hand must be to something light blue
+  grabEarly: 0.35,    // you may pull the trigger this many seconds before you touch it
+  grabBreak: 0.8,     // you lose your grip if your real hand is this far away
 };
 const START = v3(0, 1.1, 15);
 const EDGE = 20.7;
 
 /* ================= THE WORLD =================
    Every box, bar and ball is added once and is used both for
-   drawing and for touching, so they always match. */
+   drawing and for touching, so they always match.
+   Rule: light blue (GRAB) is only for things you can grab. */
 const solids = [];
-const mesh = { pos: [], nor: [], col: [] };
-const C = { red: '#e23d2c', yellow: '#ffc021', blue: '#1f78d6', orange: '#ff7a1c', teal: '#12a594', wood: '#c8894b',
-  darkWood: '#87542d', leaf: '#3c9440', leaf2: '#62b53d', wall: '#efdfbd', wallTop: '#d9482f', stone: '#a3a59b' };
+const GRAB = '#5cf0ff';
+const C = { pink: '#ff007f', violet: '#a855f7', lilac: '#e879f9', green: '#39ff14', emerald: '#10b981', orange: '#f97316', red: '#f43f5e' };
+const TUBE = -1, RIM = -2, WIRE = -3, GROUND = -4; // how the neon paint draws a shape (boxes use their size instead)
+const newMesh = () => ({ pos: [], nor: [], col: [], shape: [], grab: [] });
+let into = newMesh();
+const rgb = c => { const h = parseInt(c.slice(1), 16); return [(h >> 16) / 255, (h >> 8 & 255) / 255, (h & 255) / 255]; };
 
-function draw(geo, matrix, color) {
+function draw(geo, matrix, color, kind, grab = 0) {
   const g = geo.index ? geo.toNonIndexed() : geo;
   g.applyMatrix4(matrix);
-  const p = g.attributes.position.array, n = g.attributes.normal.array, c = new THREE.Color(color);
+  const p = g.attributes.position.array, n = g.attributes.normal.array, c = rgb(color);
   for (let i = 0; i < p.length; i += 3) {
-    mesh.pos.push(p[i], p[i + 1], p[i + 2]);
-    mesh.nor.push(n[i], n[i + 1], n[i + 2]);
-    mesh.col.push(c.r, c.g, c.b);
+    const k = i / 3 % 3;
+    into.pos.push(p[i], p[i + 1], p[i + 2]); into.nor.push(n[i], n[i + 1], n[i + 2]); into.col.push(...c);
+    into.shape.push(+(k === 0), +(k === 1), +(k === 2), kind); into.grab.push(grab);
   }
 }
 const ONE = v3(1, 1, 1), UP = v3(0, 1, 0);
 
+// what: 'grab' = light blue, 'city' = far away buildings
 function box(x, y, z, w, h, d, color, o = {}) {
   const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(o.rx || 0, o.ry || 0, o.rz || 0));
-  const c = v3(x, y, z);
-  draw(new THREE.BoxGeometry(w, h, d), new THREE.Matrix4().compose(c, q, ONE), color);
-  if (!o.ghost) solids.push({ kind: 0, c, inv: q.clone().invert(), hx: w / 2, hy: h / 2, hz: d / 2, R: Math.hypot(w, h, d) / 2, slick: !!o.slick });
+  const c = v3(x, y, z), H = [w / 2, h / 2, d / 2], col = rgb(color), g = color === GRAB ? 1 : o.city ? 2 : 0, p = v3();
+  for (let a = 0; a < 3; a++) for (const s of [1, -1]) {
+    const u = (a + 1) % 3, v = (a + 2) % 3, quad = [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]];
+    if (s < 0) quad.reverse();
+    for (const [i, j] of quad) {
+      p.setComponent(a, s * H[a]); p.setComponent(u, i * H[u]); p.setComponent(v, j * H[v]); p.applyQuaternion(q).add(c);
+      into.pos.push(p.x, p.y, p.z);
+      p.set(0, 0, 0).setComponent(a, s).applyQuaternion(q);
+      into.nor.push(p.x, p.y, p.z); into.col.push(...col);
+      into.shape.push(i * H[u], j * H[v], H[u], H[v]); into.grab.push(g);
+    }
+  }
+  if (!o.city) solids.push({ kind: 0, c, inv: q.clone().invert(), hx: w / 2, hy: h / 2, hz: d / 2, R: Math.hypot(w, h, d) / 2, slick: !!o.slick, grab: g === 1 });
 }
-function bar(a, b, r, color, ghost) {
-  const d = b.clone().sub(a), len = d.length(), c = a.clone().add(b).multiplyScalar(0.5);
+function bar(a, b, r, color, look = TUBE, touch = true) {
+  const d = b.clone().sub(a), len = d.length(), c = a.clone().add(b).multiplyScalar(0.5), g = color === GRAB;
   const q = new THREE.Quaternion().setFromUnitVectors(UP, d.clone().normalize());
-  draw(new THREE.CapsuleGeometry(r, len, 3, r > 0.25 ? 12 : 8), new THREE.Matrix4().compose(c, q, ONE), color);
-  if (!ghost) solids.push({ kind: 1, c, a: a.clone(), d, dd: d.lengthSq(), r, R: len / 2 + r });
+  draw(new THREE.CapsuleGeometry(r, len, 3, r > 0.25 ? 14 : 8), new THREE.Matrix4().compose(c, q, ONE), color, look, +g);
+  const s = { kind: 1, c, a: a.clone(), d, dd: d.lengthSq(), r, R: len / 2 + r, grab: g };
+  if (touch) solids.push(s);
+  return s;
 }
-function ball(x, y, z, r, color, ghost) {
-  const c = v3(x, y, z);
-  draw(new THREE.IcosahedronGeometry(r, 2), new THREE.Matrix4().compose(c, new THREE.Quaternion(), ONE), color);
-  if (!ghost) solids.push({ kind: 2, c, r, R: r });
+function ball(x, y, z, r, color) {
+  const c = v3(x, y, z), g = color === GRAB;
+  draw(new THREE.IcosahedronGeometry(r, r > 0.4 ? 2 : 1), new THREE.Matrix4().compose(c, new THREE.Quaternion(), ONE), color, WIRE, +g);
+  solids.push({ kind: 2, c, r, R: r, grab: g });
 }
 let seed = 7;
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
+const orbSpots = [];
+const orb = (x, y, z) => orbSpots.push(v3(x, y, z));
+
 function tree(x, z, h, r = 0.34) {
-  bar(v3(x, 0, z), v3(x, h, z), r, C.darkWood);
+  bar(v3(x, 0, z), v3(x, h, z), r, C.violet, RIM);
   let turn = rnd() * 6.28;
   for (let y = 2; y < h - 1; y += 1.15) {
     turn += 2.2;
     const L = 1.5 + rnd() * 0.7;
-    bar(v3(x, y, z), v3(x + Math.cos(turn) * L, y + 0.45, z + Math.sin(turn) * L), 0.14, C.darkWood);
+    bar(v3(x, y, z), v3(x + Math.cos(turn) * L, y + 0.45, z + Math.sin(turn) * L), 0.14, C.violet, RIM);
   }
-  ball(x, h + 0.7, z, 1.7, C.leaf);
+  ball(x, h + 0.7, z, 1.7, C.emerald);
   for (let i = 0; i < 4; i++) {
     const a = turn + i * 1.57;
-    ball(x + Math.cos(a) * 1.4, h + 0.1 + rnd() * 0.6, z + Math.sin(a) * 1.4, 1.05 + rnd() * 0.35, i % 2 ? C.leaf : C.leaf2);
+    ball(x + Math.cos(a) * 1.4, h + 0.1 + rnd() * 0.6, z + Math.sin(a) * 1.4, 1.05 + rnd() * 0.35, i % 2 ? C.emerald : C.green);
   }
+  orb(x, h + 2.85, z);
 }
 // a square floor with a square hole in one corner, so you can climb up through it
 function floorWithHole(cx, y, cz, half, hole, sx, sz, color) {
@@ -130,149 +156,228 @@ function floorWithHole(cx, y, cz, half, hole, sx, sz, color) {
   box(cx - sx * hole / 2, y - 0.1, cz + sz * keep / 2, keep, 0.2, hole, color);
 }
 
+// the zip line: hold the light blue handle and it carries you down
+const zip = { from: v3(1.3, 7.3, 1.05), to: v3(5.0, 2.5, 18.4), at: 0, speed: 0, solid: null, mesh: null };
+
 function buildWorld() {
   // walls around the yard
   for (const s of [-1, 1]) {
-    box(s * 20.4, 2.5, 0, 0.6, 5, 41.4, C.wall);
-    box(s * 20.4, 5.1, 0, 0.9, 0.25, 41.7, C.wallTop);
-    box(0, 2.5, s * 20.4, 40.2, 5, 0.6, C.wall);
-    box(0, 5.1, s * 20.4, 40.0, 0.25, 0.9, C.wallTop);
+    box(s * 20.4, 2.5, 0, 0.6, 5, 41.4, C.violet);
+    box(s * 20.4, 5.1, 0, 0.9, 0.25, 41.7, C.pink);
+    box(0, 2.5, s * 20.4, 40.2, 5, 0.6, C.violet);
+    box(0, 5.1, s * 20.4, 39.9, 0.25, 0.9, C.pink);
   }
-  // climbing holds on the left wall
-  const holds = [C.red, C.blue, C.yellow, C.teal, C.orange];
+
+  // ROCK WALL 1, easy (green): big holds close together, on the left wall
+  box(-20.08, 2.45, -1.7, 0.08, 4.7, 7.4, C.green);
   for (let row = 0; row < 7; row++) for (let i = 0; i < 9; i++)
-    ball(-20.08, 0.7 + row * 0.62, -5 + i * 0.75 + (row % 2) * 0.37 + rnd() * 0.15, 0.13 + rnd() * 0.05, holds[(row * 2 + i) % 5]);
+    ball(-20.0, 0.7 + row * 0.62, -4.9 + i * 0.75 + (row % 2) * 0.37 + rnd() * 0.12, 0.13 + rnd() * 0.05, GRAB);
+  box(-19.92, 5.14, -1.7, 0.12, 0.16, 7.2, GRAB);
+  orb(-19.5, 1.8, -3.4); orb(-19.5, 3.4, -0.3); for (const z of [-3.2, -1.7, -0.2]) orb(-20.4, 5.75, z);
+
+  // ROCK WALL 2, harder (orange): fewer holds that zigzag, on the right wall
+  box(20.08, 2.45, 9.6, 0.08, 4.7, 7.0, C.orange);
+  for (const lane of [7.9, 11.2]) for (let i = 0; i < 8; i++)
+    ball(20.0, 0.85 + i * 0.54, lane + (i % 2 ? -0.38 : 0.38) + (rnd() - 0.5) * 0.12, 0.1, GRAB);
+  box(19.92, 5.14, 9.6, 0.12, 0.16, 6.8, GRAB);
+  orb(19.5, 2.4, 7.9); orb(19.5, 3.6, 11.2); for (const z of [8.1, 9.6, 11.1]) orb(20.4, 5.75, z);
+
+  // ROCK WALL 3, hardest (red): leans over you, with small holds far apart
+  const lean = 0.38, sc = v3(-9, 3.45, -18.2), up = v3(0, Math.cos(lean), Math.sin(lean)), out = v3(0, -Math.sin(lean), Math.cos(lean));
+  box(sc.x, sc.y, sc.z, 5.2, 7.4, 0.4, C.red, { rx: lean });
+  const onSlab = (u, v, off) => sc.clone().addScaledVector(up, v).addScaledVector(out, off).add(v3(u, 0, 0));
+  for (const [lane, gap] of [[-1.35, 0.62], [1.35, 0.78]]) for (let i = 0, v = -2.75; v < 3.3; i++, v += gap) {
+    const p = onSlab(lane + (i % 2 ? -0.34 : 0.34) + (rnd() - 0.5) * 0.16, v, 0.25);
+    ball(p.x, p.y, p.z, 0.08, GRAB);
+  }
+  const lip = onSlab(0, 3.66, 0.26); box(lip.x, lip.y, lip.z, 5, 0.13, 0.13, GRAB, { rx: lean });
+  box(-9, 6.86, -18.45, 5.2, 0.2, 2.9, C.red);
+  for (const x of [-10.6, -9.8, -9, -8.2, -7.4]) orb(x, 7.45, -18.6);
 
   // the tower
   const tx = 0, tz = -2, H = 2.4;
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) bar(v3(tx + sx * H, 0, tz + sz * H), v3(tx + sx * H, 8.1, tz + sz * H), 0.13, C.red);
-  floorWithHole(tx, 2.1, tz, H, 1.7, 1, 1, C.wood);
-  floorWithHole(tx, 4.2, tz, H, 1.7, -1, 1, C.wood);
-  floorWithHole(tx, 6.3, tz, H, 1.7, 1, -1, C.wood);
-  for (let y = 0.5; y < 6.2; y += 0.5) box(H + 0.08, y, tz, 0.26, 0.07, 2 * H - 0.2, C.yellow); // flat, so hands can rest on them
-  for (const y of [2.1, 6.3]) bar(v3(-H, y + 0.55, tz - H), v3(-H, y + 0.55, tz + H), 0.05, C.yellow);
-  box(-1.45, 8.75, tz, 3.6, 0.16, 5.8, C.blue, { rz: 0.55 });
-  box(1.45, 8.75, tz, 3.6, 0.16, 5.8, C.blue, { rz: -0.55 });
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) bar(v3(tx + sx * H, 0, tz + sz * H), v3(tx + sx * H, 8.1, tz + sz * H), 0.12, C.pink);
+  floorWithHole(tx, 2.1, tz, H, 1.7, 1, 1, C.violet);
+  floorWithHole(tx, 4.2, tz, H, 1.7, -1, 1, C.violet);
+  floorWithHole(tx, 6.3, tz, H, 1.7, 1, -1, C.violet);
+  for (let y = 0.5; y < 6.2; y += 0.5) box(H + 0.08, y, tz, 0.26, 0.08, 2 * H - 0.2, GRAB);
+  for (const y of [2.1, 6.3]) bar(v3(-H, y + 0.55, tz - H), v3(-H, y + 0.55, tz + H), 0.045, C.lilac);
+  box(-1.45, 8.75, tz, 3.6, 0.16, 5.8, C.pink, { rz: 0.55 });
+  box(1.45, 8.75, tz, 3.6, 0.16, 5.8, C.pink, { rz: -0.55 });
+  for (const [x, y, z] of [[-1.2, 2.6, -3.2], [-1.2, 2.6, -1], [1.2, 4.7, -3.2], [1.2, 4.7, -0.8], [-1.2, 6.8, -3.2], [-1.2, 6.8, -0.8], [0, 10.3, -2]]) orb(x, y, z);
 
   // the slide
   const drop = 4.05, run = 7.4, ang = Math.atan2(drop, run), len = Math.hypot(drop, run), mx = -H - run / 2;
-  box(mx, drop / 2 + 0.03, tz, len, 0.16, 1.5, C.yellow, { rz: ang, slick: true });
-  for (const s of [-1, 1]) box(mx - Math.sin(ang) * 0.15, drop / 2 + 0.17, tz + s * 0.81, len, 0.44, 0.12, C.orange, { rz: ang, slick: true });
-  for (const s of [-1, 1]) bar(v3(mx, 0, tz + s * 0.7), v3(mx, drop / 2 - 0.15, tz + s * 0.7), 0.09, C.red);
+  box(mx, drop / 2 + 0.03, tz, len, 0.16, 1.5, C.orange, { rz: ang, slick: true });
+  for (const s of [-1, 1]) box(mx - Math.sin(ang) * 0.15, drop / 2 + 0.17, tz + s * 0.81, len, 0.44, 0.12, C.pink, { rz: ang, slick: true });
+  for (const s of [-1, 1]) bar(v3(mx, 0, tz + s * 0.7), v3(mx, drop / 2 - 0.15, tz + s * 0.7), 0.08, C.pink);
+  for (const t of [0.25, 0.5, 0.75]) orb(-H - run * t, drop * (1 - t) + 0.7, tz);
 
   // stepping blocks up to the first floor
-  [[-1.6, 9.2, 0.6], [-3.6, 7.6, 1.1], [-4.4, 5.2, 1.6], [-3.2, 3.0, 2.1]].forEach(([x, z, h], i) =>
-    box(x, h / 2, z, 1.25, h, 1.25, [C.teal, C.orange, C.blue, C.red][i], { ry: i * 0.35 }));
+  [[-1.6, 9.2, 0.6], [-3.6, 7.6, 1.1], [-4.4, 5.2, 1.6], [-3.2, 3.0, 2.1]].forEach(([x, z, h], i) => {
+    box(x, h / 2, z, 1.25, h, 1.25, [C.green, C.orange, C.lilac, C.pink][i], { ry: i * 0.35 }); orb(x, h + 0.5, z);
+  });
+  orb(0, 0.6, 12.6); orb(0, 0.9, 11.2); orb(0, 0.6, 9.8);
 
   // the big tree with a deck, and the bridge to it
   const bz = -15.2;
-  bar(v3(0, 0, bz), v3(0, 9.5, bz), 0.6, C.darkWood);
+  bar(v3(0, 0, bz), v3(0, 9.5, bz), 0.6, C.violet, RIM);
   for (const s of [-1, 1]) {
-    box(s * 1.6, 4.1, bz, 1.9, 0.2, 5.1, C.wood);
-    box(0, 4.1, bz + s * 1.6, 1.3, 0.2, 1.9, C.wood);
+    box(s * 1.6, 4.1, bz, 1.9, 0.2, 5.1, C.violet);
+    box(0, 4.1, bz + s * 1.6, 1.3, 0.2, 1.9, C.violet);
+    orb(s * 1.7, 4.7, bz);
   }
   for (let i = 0; i < 6; i++) {
     const a = i * 1.05 + 0.4, y = 5.2 + i * 0.62;
-    bar(v3(0, y, bz), v3(Math.cos(a) * 2.7, y + 0.6, bz + Math.sin(a) * 2.7), 0.18, C.darkWood);
+    bar(v3(0, y, bz), v3(Math.cos(a) * 2.7, y + 0.6, bz + Math.sin(a) * 2.7), 0.18, C.violet, RIM);
   }
-  ball(0, 10.8, bz, 2.6, C.leaf);
-  for (let i = 0; i < 6; i++) ball(Math.cos(i * 1.05) * 2.6, 9.9 + (i % 2) * 0.7, bz + Math.sin(i * 1.05) * 2.6, 1.6, i % 2 ? C.leaf : C.leaf2);
+  ball(0, 10.8, bz, 2.6, C.emerald);
+  for (let i = 0; i < 6; i++) ball(Math.cos(i * 1.05) * 2.6, 9.9 + (i % 2) * 0.7, bz + Math.sin(i * 1.05) * 2.6, 1.6, i % 2 ? C.emerald : C.green);
+  orb(0, 13.9, bz);
   const from = tz - H, to = bz + 2.55, N = 14;
   const sag = t => 4.15 - Math.sin(t * Math.PI) * 0.75;
   for (let i = 0; i < N; i++) {
     const t = (i + 0.5) / N;
-    box(0, sag(t), from + (to - from) * t, 1.5, 0.1, 0.44, i % 2 ? C.wood : C.darkWood);
+    box(0, sag(t), from + (to - from) * t, 1.5, 0.1, 0.44, i % 2 ? C.lilac : C.violet);
   }
   for (const s of [-1, 1]) for (let i = 0; i < 7; i++) {
     const a = i / 7, b = (i + 1) / 7;
-    bar(v3(s * 0.85, sag(a) + 0.75, from + (to - from) * a), v3(s * 0.85, sag(b) + 0.75, from + (to - from) * b), 0.045, C.yellow);
+    bar(v3(s * 0.85, sag(a) + 0.75, from + (to - from) * a), v3(s * 0.85, sag(b) + 0.75, from + (to - from) * b), 0.04, C.pink);
   }
+  for (const t of [0.2, 0.5, 0.8]) orb(0, sag(t) + 0.6, from + (to - from) * t);
 
   // the bar cube, a real jungle gym
   const gx = 11, gz = -5.5, S = 1.25;
-  const cubeColors = [C.blue, C.yellow, C.red];
   for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
     const a = (i - 1.5) * S, b = (j - 1.5) * S, e = 1.5 * S;
-    bar(v3(gx + a, 0, gz + b), v3(gx + a, 3 * S + 0.02, gz + b), 0.055, cubeColors[0]);
+    bar(v3(gx + a, 0, gz + b), v3(gx + a, 3 * S + 0.02, gz + b), 0.05, C.pink);
     if (j) {
-      bar(v3(gx - e, j * S, gz + a), v3(gx + e, j * S, gz + a), 0.055, cubeColors[1]);
-      bar(v3(gx + a, j * S, gz - e), v3(gx + a, j * S, gz + e), 0.055, cubeColors[2]);
+      bar(v3(gx - e, j * S, gz + a), v3(gx + e, j * S, gz + a), 0.05, C.violet);
+      bar(v3(gx + a, j * S, gz - e), v3(gx + a, j * S, gz + e), 0.05, C.lilac);
     }
   }
+  for (const y of [0.65, 1.9, 3.1, 4.35]) orb(gx, y, gz);
+
+  // floating light blue blocks from the top of the cube up to a sky deck
+  for (const [x, y, z] of [[12.2, 4.75, -4.0], [12.9, 5.55, -3.2], [13.5, 6.35, -2.4], [13.6, 7.1, -1.5]]) box(x, y, z, 0.42, 0.42, 0.42, GRAB, { ry: 0.5 });
+  box(13.6, 7.55, 0.1, 2.5, 0.2, 2.5, C.pink);
+  orb(12.5, 5.7, -3.1); orb(13.9, 7.2, -2.5); for (const [a, b] of [[-0.7, -0.5], [0.7, -0.5], [0, 0.7]]) orb(13.6 + a, 8.15, 0.1 + b);
 
   // the climbing dome
   const dx = -12, dz = 9.5, R = 3.5, sides = 10;
   const spot = (ring, i) => { const e = ring / 4 * Math.PI / 2, a = (i + (ring % 2) / 2) / sides * Math.PI * 2; return v3(dx + Math.cos(a) * Math.cos(e) * R, Math.sin(e) * R, dz + Math.sin(a) * Math.cos(e) * R); };
   for (let ring = 0; ring < 4; ring++) for (let i = 0; i < sides; i++) {
     const p = spot(ring, i);
-    if (ring) bar(p, spot(ring, i + 1), 0.055, C.orange);
-    if (ring < 3) { bar(p, spot(ring + 1, i), 0.055, C.teal); bar(p, spot(ring + 1, i + (ring % 2 ? 1 : -1)), 0.055, C.teal); }
+    if (ring) bar(p, spot(ring, i + 1), 0.05, C.orange);
+    if (ring < 3) { bar(p, spot(ring + 1, i), 0.05, C.pink); bar(p, spot(ring + 1, i + (ring % 2 ? 1 : -1)), 0.05, C.pink); }
   }
+  orb(dx, 0.7, dz); orb(dx, 1.9, dz); orb(dx, 4.0, dz);
 
-  // monkey bars
+  // monkey bars: grab each light blue bar
   const my = 2.35;
   for (const x of [5, 13]) {
-    box(x + (x < 9 ? -0.9 : 0.9), 0.4, 5, 1.6, 0.8, 2, C.wood);
-    for (const s of [-1, 1]) bar(v3(x, 0, 5 + s * 0.75), v3(x, my, 5 + s * 0.75), 0.09, C.red);
+    box(x + (x < 9 ? -0.9 : 0.9), 0.6, 5, 1.6, 1.2, 2, C.violet);
+    for (const s of [-1, 1]) bar(v3(x, 0, 5 + s * 0.75), v3(x, my, 5 + s * 0.75), 0.08, C.pink);
   }
-  for (const s of [-1, 1]) bar(v3(5, my, 5 + s * 0.75), v3(13, my, 5 + s * 0.75), 0.06, C.red);
-  for (let i = 0; i <= 13; i++) bar(v3(5 + i * 8 / 13, my, 4.25), v3(5 + i * 8 / 13, my, 5.75), 0.05, C.yellow);
+  for (const s of [-1, 1]) bar(v3(5, my, 5 + s * 0.75), v3(13, my, 5 + s * 0.75), 0.05, C.pink);
+  for (let i = 0; i <= 13; i++) bar(v3(5 + i * 8 / 13, my, 4.32), v3(5 + i * 8 / 13, my, 5.68), 0.04, GRAB);
+  for (const x of [6.5, 9, 11.5]) orb(x, 1.35, 5);
+  orb(7.8, 2.95, 5); orb(10.3, 2.95, 5);
 
   // two walls close together: push on both to climb
-  for (const s of [-1, 1]) box(-11, 2.6, -13.5 + s * 0.78, 5, 5.2, 0.4, s > 0 ? C.blue : C.orange);
-  box(-14.6, 5.1, -13.5, 2.2, 0.2, 3, C.wood);
-  for (const s of [-1, 1]) bar(v3(-15.4, 0, -13.5 + s * 1.3), v3(-15.4, 5, -13.5 + s * 1.3), 0.12, C.red);
+  for (const s of [-1, 1]) box(-11, 2.6, -13.5 + s * 0.78, 5, 5.2, 0.4, s > 0 ? C.pink : C.orange);
+  box(-14.6, 5.1, -13.5, 2.2, 0.2, 3, C.violet);
+  for (const s of [-1, 1]) bar(v3(-15.4, 0, -13.5 + s * 1.3), v3(-15.4, 5, -13.5 + s * 1.3), 0.1, C.pink);
+  for (const y of [1.4, 2.9, 4.4]) orb(-11, y, -13.5);
+  orb(-14.6, 5.75, -13.5);
+
+  // climbing ropes
+  for (const x of [3.6, 7.0]) bar(v3(x, 0, -11), v3(x, 6, -11), 0.1, C.pink);
+  bar(v3(3.6, 6, -11), v3(7.0, 6, -11), 0.1, C.pink);
+  for (const x of [4.6, 6.0]) {
+    bar(v3(x, 0.7, -11), v3(x, 5.9, -11), 0.035, GRAB);
+    for (let y = 0.7; y < 5.8; y += 0.85) ball(x, y, -11, 0.075, GRAB);
+  }
+  orb(5.3, 1.6, -11); orb(5.3, 3.4, -11); orb(5.3, 5.2, -11); orb(5.3, 6.7, -11);
 
   // the tunnel
   for (let i = 0; i < 8; i++) {
     const a = i * Math.PI / 4;
-    box(9.5, 1.02 + Math.sin(a) * 0.95, 11.5 + Math.cos(a) * 0.95, 5.5, 0.88, 0.1, i % 2 ? C.teal : C.yellow, { rx: -a });
+    box(9.5, 1.02 + Math.sin(a) * 0.95, 11.5 + Math.cos(a) * 0.95, 5.5, 0.88, 0.1, i % 2 ? C.green : C.violet, { rx: -a });
   }
+  for (const x of [8, 9.5, 11]) orb(x, 1.0, 11.5);
+
+  // the zip line's cable and posts (its handle moves, so it is drawn on its own)
+  const cable = v3(0, 0.32, 0);
+  bar(v3(2.4, 8.0, 0.4), zip.from.clone().add(cable), 0.05, C.pink);
+  bar(zip.from.clone().add(cable), zip.to.clone().add(cable).add(v3(0.2, -0.1, 0.9)), 0.018, C.lilac, TUBE, false);
+  bar(v3(5.2, 0, 19.4), v3(5.2, 2.75, 19.35), 0.1, C.pink);
+  for (const t of [0.3, 0.5, 0.7]) { const p = zip.from.clone().lerp(zip.to, t); orb(p.x, p.y - 0.95, p.z); }
 
   // trees and rocks
-  [[7, -16, 6.5], [15.5, -14.5, 7.5], [17, 3.5, 6], [15.5, 15.5, 7], [-17, -9.5, 6.5], [-6.5, 16, 6], [-6.4, -8.6, 7]].forEach(t => tree(...t));
-  [[4.5, 15.5, 0.9], [6, 16.3, 0.6], [-17, 1.5, 1.1], [17, -8.5, 1.2]].forEach(([x, z, r]) => ball(x, r * 0.35, z, r, C.stone));
+  [[7, -16.4, 6.5], [15.5, -14.5, 7.5], [17, 3.0, 5.4], [15.5, 16, 7], [-17, -9.5, 6.5], [-6.5, 16, 6], [-6.4, -8.6, 7]].forEach(t => tree(...t));
+  [[7.6, 15.5, 0.9], [9, 16.3, 0.6], [-17, 3.6, 1.1], [17, -8.5, 1.2]].forEach(([x, z, r]) => ball(x, r * 0.35, z, r, C.lilac));
 
   // sign near the start
-  box(-2.7, 1.35, 11.4, 2.72, 1.62, 0.12, C.darkWood, { ry: 0.5 });
-  for (const s of [-1, 1]) bar(v3(-2.7 + s * 1.05 * Math.cos(0.5), 0, 11.4 - s * 1.05 * Math.sin(0.5)), v3(-2.7 + s * 1.05 * Math.cos(0.5), 0.6, 11.4 - s * 1.05 * Math.sin(0.5)), 0.08, C.darkWood);
+  box(-2.7, 1.45, 11.4, 2.72, 1.82, 0.12, C.pink, { ry: 0.5 });
+  for (const s of [-1, 1]) bar(v3(-2.7 + s * 1.05 * Math.cos(0.5), 0, 11.4 - s * 1.05 * Math.sin(0.5)), v3(-2.7 + s * 1.05 * Math.cos(0.5), 0.6, 11.4 - s * 1.05 * Math.sin(0.5)), 0.06, C.pink);
 
-  // hills and trees outside, only to look at
-  for (let i = 0; i < 26; i++) {
-    const a = i / 26 * 6.283 + rnd() * 0.15, d = 55 + rnd() * 22, r = 11 + rnd() * 9;
-    ball(Math.cos(a) * d, -r * 0.45, Math.sin(a) * d, r, i % 2 ? '#5c9f52' : '#4c8f58', true);
-  }
-  for (let i = 0; i < 44; i++) {
-    const a = i / 44 * 6.283 + rnd() * 0.1, d = 28 + rnd() * 13, h = 4.5 + rnd() * 4, x = Math.cos(a) * d * 1.05, z = Math.sin(a) * d * 1.05;
-    bar(v3(x, 0, z), v3(x, h, z), 0.35, C.darkWood, true);
-    ball(x, h + 0.9, z, 2.1 + rnd(), i % 3 ? C.leaf : C.leaf2, true);
+  // the city outside, only to look at
+  for (let ring = 0; ring < 3; ring++) for (let i = 0; i < 30; i++) {
+    const a = (i + ring * 0.4) / 30 * 6.283 + rnd() * 0.1, d = 58 + ring * 26 + rnd() * 12, h = 5 + ring * 5 + rnd() * (8 + ring * 7), w = 7 + rnd() * 7;
+    box(Math.cos(a) * d, h / 2, Math.sin(a) * d, w, h, w, (i + ring) % 2 ? C.pink : C.violet, { ry: -a, city: true });
   }
 }
 buildWorld();
+const yard = into;
+into = newMesh(); // the zip line handle, built around its own middle
+zip.solid = bar(v3(-0.3, 0, 0), v3(0.3, 0, 0), 0.04, GRAB);
+bar(v3(0, 0, 0), v3(0, 0.3, 0), 0.02, C.lilac, TUBE, false);
+const handleMesh = into;
+function moveZip(dt) {
+  const s = zip.solid, L = zip.from.distanceTo(zip.to), held = player.hands.some(h => h.grip && h.grip.s === s);
+  if (held) {
+    zip.speed = Math.min(zip.speed + 2.6 * dt, 8, Math.sqrt(2 * 14 * Math.max(0, L - zip.at)) + 0.02); // brakes near the end
+    zip.at = Math.min(L, zip.at + zip.speed * dt);
+  } else { zip.speed = 0; zip.at = Math.max(0, zip.at - 5 * dt); }
+  s.c.copy(zip.from).lerp(zip.to, zip.at / L); s.a.copy(s.c); s.a.x -= 0.3;
+  if (zip.mesh) zip.mesh.position.copy(s.c);
+}
 
 /* ================= TOUCHING =================
    distance(p) = how far p is from the nearest thing. */
 let near = solids, nearest = null;
 function gather(p, reach) { near = solids.filter(s => s.c.distanceTo(p) - s.R < reach); }
 const tq = v3();
+function apart(s, p) {
+  const bx = p.x - s.c.x, by = p.y - s.c.y, bz = p.z - s.c.z;
+  if (s.kind === 0) {
+    tq.set(bx, by, bz).applyQuaternion(s.inv);
+    const x = Math.abs(tq.x) - s.hx, y = Math.abs(tq.y) - s.hy, z = Math.abs(tq.z) - s.hz;
+    return Math.hypot(Math.max(x, 0), Math.max(y, 0), Math.max(z, 0)) + Math.min(Math.max(x, y, z), 0);
+  }
+  if (s.kind === 1) {
+    const ax = p.x - s.a.x, ay = p.y - s.a.y, az = p.z - s.a.z;
+    const t = Math.min(1, Math.max(0, (ax * s.d.x + ay * s.d.y + az * s.d.z) / s.dd));
+    return Math.hypot(ax - s.d.x * t, ay - s.d.y * t, az - s.d.z * t) - s.r;
+  }
+  return Math.hypot(bx, by, bz) - s.r;
+}
 function distance(p) {
   let best = p.y; nearest = null;
   for (const s of near) {
-    const bx = p.x - s.c.x, by = p.y - s.c.y, bz = p.z - s.c.z, lim = best + s.R;
-    if (lim > 0 && bx * bx + by * by + bz * bz > lim * lim) continue;
-    let d;
-    if (s.kind === 0) {
-      tq.set(bx, by, bz).applyQuaternion(s.inv);
-      const x = Math.abs(tq.x) - s.hx, y = Math.abs(tq.y) - s.hy, z = Math.abs(tq.z) - s.hz;
-      d = Math.hypot(Math.max(x, 0), Math.max(y, 0), Math.max(z, 0)) + Math.min(Math.max(x, y, z), 0);
-    } else if (s.kind === 1) {
-      const ax = p.x - s.a.x, ay = p.y - s.a.y, az = p.z - s.a.z;
-      const t = Math.min(1, Math.max(0, (ax * s.d.x + ay * s.d.y + az * s.d.z) / s.dd));
-      d = Math.hypot(ax - s.d.x * t, ay - s.d.y * t, az - s.d.z * t) - s.r;
-    } else d = Math.hypot(bx, by, bz) - s.r;
+    const lim = best + s.R;
+    if (lim > 0 && s.c.distanceToSquared(p) > lim * lim) continue;
+    const d = apart(s, p);
     if (d < best) { best = d; nearest = s; }
   }
   return best;
+}
+// the closest light blue thing your hand can grab
+function grabbable(p) {
+  let best = FEEL.grabReach, found = null;
+  for (const s of near) if (s.grab) { const d = apart(s, p); if (d < best) { best = d; found = s; } }
+  return found;
 }
 const tn = v3();
 function normalAt(p, out) {
@@ -312,7 +417,7 @@ function sweep(from, delta, r, slip, out) {
 const player = {
   pos: v3(), yaw: 0, vel: v3(), ready: false, grounded: false,
   headLocal: v3(), head: v3(), lastHead: v3(), lastPos: v3(), history: [],
-  hands: [0, 1].map(() => ({ on: false, local: v3(), now: v3(), last: v3(), push: v3(), touching: false, was: false, fresh: true })),
+  hands: [0, 1].map(() => ({ on: false, local: v3(), now: v3(), last: v3(), push: v3(), touching: false, was: false, fresh: true, squeeze: false, since: 9, grip: null, canGrab: false })),
 };
 const toWorld = (local, out) => out.copy(local).applyAxisAngle(UP, player.yaw).add(player.pos);
 
@@ -324,7 +429,7 @@ function placePlayer(at, faceYaw, headYaw = 0) {
   player.vel.set(0, 0, 0); player.history.length = 0;
   player.lastPos.copy(player.pos);
   toWorld(player.headLocal, player.head); player.lastHead.copy(player.head);
-  for (const h of player.hands) { h.fresh = true; h.touching = h.was = false; }
+  for (const h of player.hands) { h.fresh = true; h.touching = h.was = false; h.grip = null; }
   player.ready = true;
 }
 function turnPlayer(angle) {
@@ -335,8 +440,17 @@ function turnPlayer(angle) {
   player.pos.add(keep.sub(player.head));
   player.vel.applyAxisAngle(UP, angle);
   for (const s of player.history) s.v.applyAxisAngle(UP, angle);
+  // if you are holding on, you turn around the hand that holds
+  const held = player.hands.find(h => h.grip);
+  if (held) {
+    handNow(held);
+    const shift = gripPoint(held).sub(held.now);
+    player.pos.add(shift); toWorld(player.headLocal, player.head); gather(player.head, 3.2);
+    if (distance(player.head) < FEEL.headSize) { player.pos.sub(shift); for (const h of player.hands) h.grip = null; }
+    toWorld(player.headLocal, player.head); player.lastHead.copy(player.head);
+  }
   player.lastPos.copy(player.pos);
-  for (const h of player.hands) { h.fresh = true; h.was = false; }
+  for (const h of player.hands) if (h !== held) { h.grip = null; h.fresh = true; h.was = false; }
 }
 
 const pc = v3(), pn = v3();
@@ -365,7 +479,9 @@ function moveBody(dt) {
 }
 
 const move = v3(), delta = v3(), end = v3(), avg = v3();
-let onTouch = () => {};
+let onTouch = () => {}, onGrab = () => {};
+const gp = v3();
+const gripPoint = h => gp.copy(h.grip.s.c).add(h.grip.off); // moves along with the thing you hold
 function handNow(h) {
   toWorld(h.local, h.now);
   delta.copy(h.now).sub(player.head);
@@ -376,8 +492,15 @@ function moveHands(dt) {
   toWorld(P.headLocal, P.head);
   for (const h of P.hands) {
     h.push.set(0, 0, 0); h.touching = false;
-    if (!h.on) { h.fresh = true; h.was = false; continue; }
+    h.since = h.squeeze ? h.since + dt : 0;
+    if (!h.on) { h.fresh = true; h.was = false; h.grip = null; continue; }
     handNow(h);
+    if (h.grip && (!h.squeeze || h.now.distanceTo(gripPoint(h)) > FEEL.grabBreak)) h.grip = null;
+    if (h.grip) {
+      h.last.copy(gripPoint(h)); h.push.copy(h.last).sub(h.now);
+      P.vel.set(0, 0, 0); h.touching = true; h.fresh = false;
+      continue;
+    }
     if (h.fresh) { // a hand that just appeared starts at the head, so it can never start behind a wall
       sweep(P.head, delta.copy(h.now).sub(P.head), FEEL.handSize, 0, end);
       h.last.copy(end); h.fresh = false;
@@ -392,6 +515,11 @@ function moveHands(dt) {
   const [L, R] = P.hands;
   const both = (L.touching || L.was) && (R.touching || R.was);
   move.copy(L.push).add(R.push); if (both) move.multiplyScalar(0.5);
+  if (L.grip || R.grip) { // a hand that holds on decides where you are
+    move.set(0, 0, 0); let n = 0;
+    for (const h of P.hands) if (h.grip) { move.add(h.push); n++; }
+    move.multiplyScalar(1 / n);
+  }
 
   // the head may not be pushed through things
   delta.copy(P.head).add(move).sub(P.lastHead);
@@ -402,9 +530,16 @@ function moveHands(dt) {
   for (const h of P.hands) {
     if (!h.on) continue;
     handNow(h);
+    if (h.grip) { h.touching = true; continue; }
     delta.copy(h.now).sub(h.last);
     if (sweep(h.last, delta, FEEL.handSize, both ? 0 : FEEL.handSlip, end)) { h.last.copy(end); h.touching = true; }
     else h.last.copy(h.now);
+    const thing = grabbable(h.last);
+    h.canGrab = !!thing;
+    if (thing && h.squeeze && h.since < FEEL.grabEarly) {
+      h.grip = { s: thing, off: h.last.clone().sub(thing.c) };
+      h.touching = h.was = true; onGrab(P.hands.indexOf(h));
+    }
   }
 
   // remember how fast we moved, and throw the player when they push off
@@ -420,7 +555,7 @@ function moveHands(dt) {
 
   P.hands.forEach((h, i) => {
     if (!h.on) return;
-    if (h.touching && h.now.distanceTo(h.last) > FEEL.unstick) {
+    if (h.touching && !h.grip && h.now.distanceTo(h.last) > FEEL.unstick) {
       delta.copy(h.now).sub(P.head);
       if (!sweep(P.head, delta, FEEL.handSize, 0, end)) { h.last.copy(h.now); h.touching = false; }
     }
@@ -440,102 +575,247 @@ function keepInside() {
 function stepVR(dt) {
   toWorld(player.headLocal, player.head);
   gather(player.head, 3.2);
-  moveBody(dt); moveHands(dt); keepInside();
+  moveZip(dt); moveBody(dt); moveHands(dt); keepInside(); collectOrbs(dt, true);
 }
 
 /* ================= DRAWING ================= */
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local-floor');
 document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog('#cfe9ee', 30, 120);
-const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 260);
+const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 400);
 const rig = new THREE.Group(); rig.add(camera); scene.add(rig);
+const clock = { value: 0 };
 
-scene.add(new THREE.HemisphereLight('#d8efff', '#86a05a', 1.7));
-const sun = new THREE.DirectionalLight('#ffe9c0', 2.6);
-sun.position.set(24, 38, 20); sun.castShadow = true;
-Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 32, bottom: -32, near: 5, far: 95 });
-sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
-scene.add(sun);
-
-// a faint checker on everything, so you can feel how fast you move
-const paint = new THREE.MeshLambertMaterial({ vertexColors: true });
-paint.onBeforeCompile = s => {
-  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position;');
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;')
-    .replace('#include <color_fragment>', '#include <color_fragment>\nvec3 k = floor(vW * 1.0 + 0.013); diffuseColor.rgb *= 1.0 - 0.09 * mod(k.x + k.y + k.z, 2.0);');
-};
-{
-  const ground = new THREE.CircleGeometry(130, 48).rotateX(-Math.PI / 2);
-  draw(ground, new THREE.Matrix4(), '#69a848');
-  const mat = (x, z, r, c, i) => draw(new THREE.CircleGeometry(r, 40).rotateX(-Math.PI / 2), new THREE.Matrix4().makeTranslation(x, 0.012 + i * 0.004, z), c);
-  [[0, -2, 5.2, '#e0b878'], [11, -5.5, 4, '#e59a6a'], [-12, 9.5, 5, '#e0b878'], [0, 15, 2.6, '#f2cf6b'], [9, 5, 5, '#d8a06c'], [-11, -13.5, 4.2, '#e59a6a']].forEach((m, i) => mat(...m, i));
+// The neon paint: dark shapes with glowing outlines. One paint for the whole world keeps the headset fast.
+const neon = new THREE.ShaderMaterial({
+  uniforms: { time: clock },
+  vertexShader: `
+    attribute vec3 tint; attribute vec4 shape; attribute float grab;
+    varying vec3 vP, vN, vC; varying vec4 vS; varying float vG;
+    void main() {
+      vec4 w = modelMatrix * vec4(position, 1.0);
+      vP = w.xyz; vN = mat3(modelMatrix) * normal; vC = tint; vS = shape; vG = grab;
+      gl_Position = projectionMatrix * viewMatrix * w;
+    }`,
+  fragmentShader: `
+    uniform float time;
+    varying vec3 vP, vN, vC; varying vec4 vS; varying float vG;
+    void main() {
+      vec4 wS = fwidth(vS); vec3 wP = fwidth(vP);
+      vec3 N = normalize(vN), E = cameraPosition - vP; float far = length(E); E /= far;
+      float f = abs(dot(N, E)); bool isGrab = vG > 0.5 && vG < 1.5; vec3 c, night = vec3(0.028, 0.05, 0.115);
+      if (vS.w > 0.0) {                                   // boxes: glowing edges
+        vec2 h = vS.zw, e = h - abs(vS.xy);
+        float w = min(0.022, 0.3 * min(h.x, h.y)), d = min(e.x, e.y);
+        vec2 l = (1.0 - smoothstep(vec2(w), w + max(wS.xy * 1.5, 0.004), e)) * clamp(2.5 * w / max(wS.xy, 0.0001), 0.35, 1.0);
+        float line = max(l.x, l.y), glow = exp(-max(d, 0.0) * 9.0) * 0.36;
+        if (vG > 1.5) c = night * 0.55 + vC * line * 0.6;
+        else if (isGrab) c = vC * (0.45 + 0.2 * f) + vC * glow + line * vec3(0.8);
+        else {
+          c = (night + vC * 0.06) * (1.15 + 0.55 * N.y) + vC * glow + line * mix(vC, vec3(1.0), 0.3);
+          if (min(h.x, h.y) > 0.7) {                      // a faint grid on big sides
+            vec2 q = 0.5 - abs(fract(vS.xy) - 0.5);
+            vec2 g = (1.0 - smoothstep(vec2(0.008), 0.008 + wS.xy * 1.5, q)) * clamp(0.04 / max(wS.xy, 0.0001), 0.0, 1.0);
+            c += vC * max(g.x, g.y) * 0.22;
+          }
+        }
+      } else if (vS.w > -1.5) c = mix(vC * 0.7, mix(vC, vec3(1.0), 0.62), pow(f, 3.0)); // bars: neon tubes
+      else if (vS.w > -2.5) {                             // trunks: dark with a glowing rim and rings
+        float q = 0.5 - abs(fract(vP.y * 1.5) - 0.5);
+        float ring = (1.0 - smoothstep(0.02, 0.02 + wP.y * 2.0, q)) * clamp(0.06 / max(wP.y, 0.0001), 0.0, 1.0);
+        c = night * 1.4 + vC * (0.1 + pow(1.0 - f, 2.0) * 0.95 + ring * 0.4);
+      } else if (vS.w > -3.5) {                           // balls: glowing wires
+        vec3 k = 1.0 - smoothstep(vec3(0.0), wS.xyz * 1.4 + 0.02, vS.xyz);
+        float line = max(k.x, max(k.y, k.z));
+        if (isGrab) c = vC * (0.5 + 0.35 * f) + line * 0.3;
+        else c = night * 1.1 + vC * (0.09 + line * 0.55 + pow(1.0 - f, 3.0) * 0.5);
+      } else {                                            // the ground
+        vec2 q = 0.5 - abs(fract(vP.xz) - 0.5);
+        vec2 g = (1.0 - smoothstep(vec2(0.012), 0.012 + wP.xz * 1.5, q)) * clamp(0.05 / max(wP.xz, 0.0001), 0.0, 1.0);
+        c = night * 0.9 + vC * (0.05 + max(g.x, g.y) * 0.5 + 0.12 * exp(-min(q.x, q.y) * 16.0) * clamp(1.0 - far / 25.0, 0.0, 1.0));
+      }
+      if (isGrab) c *= 1.0 + 0.1 * sin(time * 2.6);
+      c = mix(c, vec3(0.055, 0.075, 0.19), smoothstep(30.0, 190.0, far));
+      gl_FragColor = vec4(c, 1.0);
+    }`,
+});
+function toMesh(m) {
   const g = new THREE.BufferGeometry();
-  for (const [name, a] of [['position', mesh.pos], ['normal', mesh.nor], ['color', mesh.col]]) g.setAttribute(name, new THREE.Float32BufferAttribute(a, 3));
-  const m = new THREE.Mesh(g, paint); m.castShadow = m.receiveShadow = true; scene.add(m);
+  for (const [name, a, n] of [['position', m.pos, 3], ['normal', m.nor, 3], ['tint', m.col, 3], ['shape', m.shape, 4], ['grab', m.grab, 1]]) g.setAttribute(name, new THREE.Float32BufferAttribute(a, n));
+  return new THREE.Mesh(g, neon);
 }
-{ // sky
-  const g = new THREE.SphereGeometry(230, 32, 20), p = g.attributes.position, c = [];
-  const low = new THREE.Color('#ffe7bd'), mid = new THREE.Color('#9fd8ec'), top = new THREE.Color('#2f8fd3'), k = new THREE.Color();
-  for (let i = 0; i < p.count; i++) {
-    const h = Math.max(0, p.getY(i) / 230);
-    h < 0.25 ? k.copy(low).lerp(mid, h / 0.25) : k.copy(mid).lerp(top, (h - 0.25) / 0.75);
-    c.push(k.r, k.g, k.b);
-  }
-  g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
-  scene.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false })));
-  const puff = new THREE.IcosahedronGeometry(1, 2), white = new THREE.MeshBasicMaterial({ color: '#fffaf0', fog: false });
-  for (let i = 0; i < 9; i++) for (let j = 0; j < 4; j++) {
-    const a = i * 0.7 + 0.2, m = new THREE.Mesh(puff, white);
-    m.position.set(Math.cos(a) * 150 + j * 9 - 13, 52 + (i % 3) * 13 + (j % 2) * 3, Math.sin(a) * 150);
-    m.scale.set(9 + j % 3 * 3, 4 + j % 2 * 2, 8); scene.add(m);
-  }
+{
+  into = yard;
+  const mat = (x, z, r, c, y) => draw(new THREE.CircleGeometry(r, 48).rotateX(-Math.PI / 2), new THREE.Matrix4().makeTranslation(x, y, z), c, GROUND);
+  mat(0, 0, 170, '#7c3aed', 0); mat(0, 15, 2.6, C.pink, 0.02);
+  scene.add(toMesh(yard));
+  zip.mesh = toMesh(handleMesh); zip.mesh.frustumCulled = false; scene.add(zip.mesh);
 }
+{ // night sky with a big fading sun
+  const m = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false,
+    vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying vec3 vD; void main() {
+      vec3 d = normalize(vD); float h = max(d.y, 0.0);
+      vec3 c = mix(vec3(0.075, 0.13, 0.30), vec3(0.039, 0.086, 0.188), smoothstep(0.0, 0.28, h)); c = mix(c, vec3(0.016, 0.031, 0.078), smoothstep(0.25, 0.9, h));
+      c += vec3(0.30, 0.02, 0.26) * exp(-h * 9.0) * 0.55;
+      vec3 s = normalize(vec3(0.55, 0.42, -0.85)); float a = acos(clamp(dot(d, s), -1.0, 1.0));
+      float disc = 1.0 - smoothstep(0.170, 0.173, a), fade = clamp((d.y - s.y) / 0.32 + 0.52, 0.0, 1.0);
+      c = mix(c, mix(vec3(0.24, 0.05, 0.36), vec3(1.0, 0.10, 0.52), fade), disc * (0.15 + 0.8 * fade));
+      c += vec3(0.8, 0.05, 0.45) * exp(-max(a - 0.17, 0.0) * 9.0) * 0.16 * (1.0 - disc);
+      gl_FragColor = vec4(c, 1.0); }`,
+  });
+  scene.add(new THREE.Mesh(new THREE.SphereGeometry(300, 40, 24), m));
+  const p = [], c = [], v = v3();
+  for (let i = 0; i < 700; i++) {
+    v.set(rnd() * 2 - 1, rnd() * 0.98 + 0.04, rnd() * 2 - 1).normalize();
+    if (v.dot(v3(0.55, 0.42, -0.85).normalize()) > 0.98) continue;
+    p.push(v.x * 280, v.y * 280, v.z * 280); const b = 0.3 + rnd() * 0.7; c.push(b, b, b);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+  scene.add(new THREE.Points(g, new THREE.PointsMaterial({ size: 2.4, sizeAttenuation: false, vertexColors: true, depthWrite: false })));
+}
+
 // the sign
 function drawSign() {
-  const c = document.createElement('canvas'); c.width = 1280; c.height = 740;
+  const c = document.createElement('canvas'); c.width = 1280; c.height = 840;
   const x = c.getContext('2d');
-  x.fillStyle = '#fff6de'; x.fillRect(0, 0, 1280, 740);
-  x.fillStyle = '#d9482f'; x.font = '92px "Titan One", sans-serif'; x.fillText('How to move', 60, 125);
-  x.fillStyle = '#1c2b22'; x.font = '800 54px Nunito, sans-serif';
-  ['Run and jump: slap the ground and', 'push it behind you, like a monkey.', 'Climb: press your hands on something', 'and pull down.', 'Right stick: turn', 'Hold A or X: back to the start'].forEach((t, i) => x.fillText(t, 60, 225 + i * 78 + (i > 1) * 14 + (i > 3) * 14));
+  x.fillStyle = '#080c1c'; x.fillRect(0, 0, 1280, 840);
+  x.fillStyle = '#ffffff'; x.shadowColor = '#ff007f'; x.shadowBlur = 26; x.font = '900 76px Orbitron, sans-serif'; x.fillText('HOW TO MOVE', 60, 120);
+  x.shadowBlur = 0; x.font = '700 58px Rajdhani, sans-serif';
+  [['Run and jump: ', 'slap the ground and push it back'], ['Climb: ', 'press your hands on things and pull down'], ['Grab: ', 'hold the trigger on anything light blue'], ['Orbs: ', 'touch them, your left arm counts them'], ['Right stick: ', 'turn'], ['Hold A or X: ', 'back to the start']].forEach(([a, b], i) => {
+    const y = 235 + i * 100; x.fillStyle = i === 2 ? GRAB : i === 3 ? '#fbbf24' : '#ff8cc3'; x.fillText(a, 60, y);
+    const w = x.measureText(a).width; x.fillStyle = '#e2e8f0'; x.fillText(b, 60 + w, y);
+  });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
-const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.56, 1.48), new THREE.MeshBasicMaterial({ map: drawSign() }));
-sign.position.set(-2.7 + Math.sin(0.5) * 0.065, 1.35, 11.4 + Math.cos(0.5) * 0.065); sign.rotation.y = 0.5; scene.add(sign);
-if (document.fonts) Promise.all([document.fonts.load('92px "Titan One"'), document.fonts.load('800 54px Nunito')]).then(() => { sign.material.map = drawSign(); }).catch(() => {});
+const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.7), new THREE.MeshBasicMaterial({ map: drawSign() }));
+sign.position.set(-2.7 + Math.sin(0.5) * 0.065, 1.45, 11.4 + Math.cos(0.5) * 0.065); sign.rotation.y = 0.5; scene.add(sign);
 
-// your gloves
+/* ================= YOUR GLOVES AND ARMS ================= */
 const gloves = [0, 1].map(i => {
   const g = new THREE.Group(), side = i ? -1 : 1;
-  const skin = new THREE.MeshLambertMaterial({ color: '#ff7a1c' }), cuff = new THREE.MeshLambertMaterial({ color: '#fff6de' });
-  const add = (geo, m, x, y, z, rx = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); g.add(o); return o; };
-  add(new THREE.SphereGeometry(0.05, 14, 10), skin, 0, 0, 0).scale.set(0.62, 0.95, 1.05);
-  const finger = new THREE.CapsuleGeometry(0.0135, 0.045, 3, 8);
-  for (let f = 0; f < 4; f++) add(finger, skin, 0, 0.03 - f * 0.022, -0.068 + Math.abs(f - 1.3) * 0.006, Math.PI / 2);
-  add(finger, skin, side * 0.024, 0.042, -0.018, Math.PI / 3);
-  add(new THREE.CylinderGeometry(0.036, 0.042, 0.045, 14), cuff, 0, 0, 0.062, Math.PI / 2);
-  g.visible = false; scene.add(g); return g;
+  const glow = { value: 0 }; // 0 = pink, 1 = light blue (you can grab this)
+  const m = new THREE.ShaderMaterial({
+    uniforms: { glow, tint: { value: new THREE.Vector3(...rgb(C.pink)) } },
+    vertexShader: 'varying vec3 vN, vE; void main() { vec4 v = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vE = -v.xyz; gl_Position = projectionMatrix * v; }',
+    fragmentShader: `uniform float glow; uniform vec3 tint; varying vec3 vN, vE; void main() {
+      float f = abs(dot(normalize(vN), normalize(vE))); vec3 t = mix(tint, vec3(0.36, 0.94, 1.0), glow);
+      gl_FragColor = vec4(vec3(0.05, 0.07, 0.15) + t * (0.13 + 0.25 * glow + pow(1.0 - f, 1.5) * 1.1), 1.0); }`,
+  });
+  const part = (geo, to, x, y, z, rx = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.x = rx; to.add(o); return o; };
+  const joint = (to, x, y, z) => { const o = new THREE.Group(); o.position.set(x, y, z); to.add(o); return o; };
+  part(new THREE.SphereGeometry(0.05, 16, 12), g, 0, 0, 0).scale.set(0.55, 0.95, 1.05);
+  const bone = new THREE.CapsuleGeometry(0.0125, 0.022, 4, 10), fingers = [];
+  for (let f = 0; f < 4; f++) {
+    const a = joint(g, 0, 0.034 - f * 0.0235, -0.042); part(bone, a, 0, 0, -0.018, Math.PI / 2);
+    const b = joint(a, 0, 0, -0.036); part(bone, b, 0, 0, -0.016, Math.PI / 2);
+    fingers.push([a, b]);
+  }
+  const thumb = joint(g, side * 0.016, 0.036, 0.006); part(bone, thumb, 0, 0.006, -0.02, Math.PI / 2.6); part(bone, thumb, 0, 0.016, -0.046, Math.PI / 2.4);
+  part(new THREE.CylinderGeometry(0.031, 0.043, 0.2, 16), g, 0, 0, 0.145, Math.PI / 2);
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.043, 0.044, 0.03, 20), new THREE.MeshBasicMaterial({ color: i ? '#ff4da3' : '#fbbf24' }));
+  band.position.z = 0.115; band.rotation.x = Math.PI / 2; g.add(band);
+  g.visible = false; scene.add(g);
+  g.pose = (curl, blue, dt) => {
+    const k = Math.min(1, dt * 22);
+    g.curl = (g.curl || 0) + (curl - (g.curl || 0)) * k; glow.value += (blue - glow.value) * k;
+    for (const [a, b] of fingers) { a.rotation.y = -side * (0.08 + g.curl * 1.35); b.rotation.y = -side * (0.08 + g.curl * 1.45); }
+    thumb.rotation.y = -side * g.curl * 0.9;
+  };
+  g.pose(0, 0, 1);
+  return g;
 });
+
+/* ================= ORBS ================= */
+const orbs = orbSpots.map(p => ({ p, wait: 0, pop: 0 }));
+const ORB = { size: 0.11, back: 30 }; // an orb comes back after this many seconds
+let orbCount = 0;
+try { orbCount = Math.max(0, parseInt(localStorage.getItem('jungle-gym-orbs')) || 0); } catch (e) {}
+const orbMove = 'vec3 at = instanceMatrix[3].xyz; float big = length(instanceMatrix[0].xyz); at.y += sin(time * 2.0 + at.x * 3.0 + at.z) * 0.035;';
+const orbBalls = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 3), new THREE.ShaderMaterial({
+  uniforms: { time: clock },
+  vertexShader: `uniform float time; varying vec3 vN, vE; void main() { ${orbMove} vec3 w = at + position * big; vN = position; vE = cameraPosition - w; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
+  fragmentShader: `varying vec3 vN, vE; void main() { vec3 N = normalize(vN), E = normalize(vE); float f = max(dot(N, E), 0.0);
+    vec3 c = mix(vec3(1.0, 0.62, 0.10), vec3(0.985, 0.76, 0.16), f); vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), E));
+    float shine = smoothstep(0.90, 0.95, dot(N, normalize(E + 0.42 * vec3(0.0, 1.0, 0.0) - 0.42 * side))); gl_FragColor = vec4(mix(c, vec3(1.0), shine), 1.0); }`,
+}), orbs.length);
+const orbGlow = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+  uniforms: { time: clock }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  vertexShader: `uniform float time; varying vec2 vQ; void main() { ${orbMove} vQ = position.xy; vec4 v = viewMatrix * vec4(at, 1.0); v.xy += position.xy * big * 3.2; gl_Position = projectionMatrix * v; }`,
+  fragmentShader: 'varying vec2 vQ; void main() { float r = length(vQ); float a = pow(max(1.0 - r, 0.0), 2.2) * 0.75; gl_FragColor = vec4(vec3(1.0, 0.62, 0.12) * a, a); }',
+}), orbs.length);
+for (const m of [orbBalls, orbGlow]) { m.frustumCulled = false; scene.add(m); }
+const orbM = new THREE.Matrix4();
+function setOrb(i, size) { const p = orbs[i].p; orbM.makeScale(size, size, size).setPosition(p.x, p.y, p.z); orbBalls.setMatrixAt(i, orbM); orbGlow.setMatrixAt(i, orbM); orbBalls.instanceMatrix.needsUpdate = orbGlow.instanceMatrix.needsUpdate = true; }
+orbs.forEach((o, i) => setOrb(i, ORB.size));
+
+const near2 = (a, b, r) => a.distanceToSquared(b) < r * r;
+let onOrb = () => {};
+function collectOrbs(dt, handsToo) {
+  const head = player.head;
+  orbs.forEach((o, i) => {
+    if (o.pop > 0) { o.pop = Math.max(0, o.pop - dt * 6); setOrb(i, o.pop > 0 ? ORB.size * (1 + (1 - o.pop) * 0.9) * o.pop : 0); }
+    if (o.wait > 0) { o.wait -= dt; if (o.wait <= 0) { if (near2(o.p, head, 3)) o.wait = 1; else { o.wait = 0; setOrb(i, ORB.size); } } return; }
+    let who = -1;
+    if (handsToo) player.hands.forEach((h, k) => { if (h.on && near2(o.p, h.last, 0.21)) who = k; });
+    if (who < 0 && !near2(o.p, head, 0.4) && !(Math.abs(o.p.y - head.y + 0.35) < 0.4 && Math.hypot(o.p.x - head.x, o.p.z - head.z) < 0.38)) return;
+    o.wait = ORB.back; o.pop = 1; orbCount++;
+    try { localStorage.setItem('jungle-gym-orbs', orbCount); } catch (e) {}
+    drawCount(); onOrb(who);
+  });
+}
+
+// the counter: floats just above the gold band on your left arm and always faces you
+const countCanvas = document.createElement('canvas'); countCanvas.width = 320; countCanvas.height = 128;
+const countTexture = new THREE.CanvasTexture(countCanvas); countTexture.colorSpace = THREE.SRGBColorSpace;
+const counter = new THREE.Mesh(new THREE.PlaneGeometry(0.125, 0.05), new THREE.MeshBasicMaterial({ map: countTexture, transparent: true, depthWrite: false }));
+counter.renderOrder = 5; counter.visible = false; scene.add(counter);
+function drawCount() {
+  const x = countCanvas.getContext('2d'), text = orbCount.toLocaleString('en-US');
+  x.clearRect(0, 0, 320, 128);
+  x.fillStyle = 'rgba(8,12,28,0.88)'; x.strokeStyle = '#fbbf24'; x.lineWidth = 6; x.beginPath(); x.roundRect(5, 5, 310, 118, 34); x.fill(); x.stroke();
+  x.fillStyle = '#fbbf24'; x.shadowColor = '#fbbf24'; x.shadowBlur = 18; x.beginPath(); x.arc(64, 64, 27, 0, 7); x.fill(); x.shadowBlur = 0;
+  x.fillStyle = '#fff'; x.beginPath(); x.arc(56, 56, 9, 0, 7); x.fill();
+  let size = 66; do { x.font = `900 ${size}px Orbitron, sans-serif`; size -= 4; } while (x.measureText(text).width > 186 && size > 20);
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, 205, 68);
+  countTexture.needsUpdate = true; $('orbText').textContent = text;
+}
+drawCount();
+const cq = v3();
+function placeCounter() {
+  const g = gloves[0]; counter.visible = g.visible; if (!g.visible) return;
+  counter.position.set(0, 0, 0.115).applyQuaternion(g.quaternion).add(g.position);
+  counter.position.addScaledVector(cq.copy(player.head).sub(counter.position).normalize(), 0.075);
+  counter.lookAt(player.head);
+}
+if (document.fonts) Promise.all(['900 76px Orbitron', '700 58px Rajdhani'].map(f => document.fonts.load(f))).then(() => { sign.material.map = drawSign(); drawCount(); }).catch(() => {});
 
 /* ================= SOUND AND BUZZ ================= */
 let audio = null; const pads = [null, null];
 function startAudio() { try { audio = audio || new (window.AudioContext || webkitAudioContext)(); audio.resume(); } catch (e) { audio = null; } }
+const buzz = (i, power, ms) => {
+  const b = pads[i] && pads[i].hapticActuators && pads[i].hapticActuators[0];
+  if (b && b.pulse) try { const r = b.pulse(power, ms); if (r && r.catch) r.catch(() => {}); } catch (e) {}
+};
+function tone(type, from, to, loud, seconds, wait = 0) {
+  if (!audio) return;
+  const t = audio.currentTime + wait, o = audio.createOscillator(), g = audio.createGain();
+  o.type = type; o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + seconds * 0.8);
+  g.gain.setValueAtTime(loud, t); g.gain.exponentialRampToValueAtTime(0.001, t + seconds);
+  o.connect(g).connect(audio.destination); o.start(t); o.stop(t + seconds + 0.01);
+}
+onGrab = i => { buzz(i, 0.8, 45); tone('square', 320, 520, 0.09, 0.08); };
+onOrb = i => { if (i >= 0) buzz(i, 0.5, 60); tone('sine', 880, 900, 0.22, 0.12); tone('sine', 1320, 1340, 0.22, 0.22, 0.07); };
 onTouch = (i, speed) => {
   const power = Math.min(1, 0.25 + speed / 9);
-  const buzz = pads[i] && pads[i].hapticActuators && pads[i].hapticActuators[0];
-  if (buzz && buzz.pulse) try { const b = buzz.pulse(power * 0.6, 35); if (b && b.catch) b.catch(() => {}); } catch (e) {}
-  if (!audio) return;
-  const t = audio.currentTime, o = audio.createOscillator(), g = audio.createGain();
-  o.type = 'triangle'; o.frequency.setValueAtTime(190 + Math.random() * 60, t); o.frequency.exponentialRampToValueAtTime(70, t + 0.09);
-  g.gain.setValueAtTime(power * 0.35, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
-  o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.13);
+  buzz(i, power * 0.6, 35);
+  tone('triangle', 190 + Math.random() * 60, 70, power * 0.35, 0.12);
 };
 
 /* ================= VR ================= */
@@ -554,7 +834,9 @@ function frameVR(frame, dt) {
   for (const src of frame.session.inputSources) {
     const i = src.handedness === 'left' ? 0 : src.handedness === 'right' ? 1 : -1;
     if (i < 0) continue;
-    const pad = src.gamepad; pads[i] = pad || null;
+    const pad = src.gamepad, me = player.hands[i]; pads[i] = pad || null;
+    const pull = pad && pad.buttons[0] ? Math.max(pad.buttons[0].value, pad.buttons[0].pressed ? 1 : 0) : 0; // the main trigger
+    me.pull = pull; me.squeeze = me.squeeze ? pull > 0.3 : pull > 0.5;
     if (pad) {
       if (pad.buttons[4] && pad.buttons[4].pressed) home = true;
       if (i === 1) {
@@ -569,21 +851,22 @@ function frameVR(frame, dt) {
     h.local.set(a.x, a.y, a.z); h.seen = true;
     gloves[i].quaternion.set(b.x, b.y, b.z, b.w);
   }
-  for (const h of player.hands) h.on = h.seen;
+  for (const h of player.hands) { h.on = h.seen; if (!h.seen) h.squeeze = false; }
   holdHome = home ? holdHome + dt : 0;
   if (holdHome > 0.6) { placePlayer(START, player.yaw); holdHome = -1e9; }
 
   stepVR(dt);
   rig.position.copy(player.pos); rig.rotation.y = player.yaw;
   qYaw.setFromAxisAngle(UP, player.yaw);
-  player.hands.forEach((h, i) => { gloves[i].visible = h.on; gloves[i].position.copy(h.last); gloves[i].quaternion.premultiply(qYaw); });
+  player.hands.forEach((h, i) => { gloves[i].visible = h.on; gloves[i].position.copy(h.last); gloves[i].quaternion.premultiply(qYaw); gloves[i].pose(h.grip ? 1 : h.pull || 0, h.grip || h.canGrab ? 1 : 0, dt); });
+  placeCounter();
 }
 async function enterVR(auto) {
   startAudio();
   let session = null;
   try {
     session = await navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'] });
-    session.addEventListener('end', () => { inVR = false; player.ready = false; gloves.forEach(g => g.visible = false); show('menu'); });
+    session.addEventListener('end', () => { inVR = false; player.ready = false; gloves.forEach(g => g.visible = false); counter.visible = false; show('menu'); });
     await renderer.xr.setSession(session);
     if (session.supportedFrameRates && [...session.supportedFrameRates].includes(90) && session.updateTargetFrameRate) session.updateTargetFrameRate(90).catch(() => {});
     camera.position.set(0, 0, 0); camera.rotation.set(0, 0, 0);
@@ -638,7 +921,7 @@ function frameWalk(dt) {
   }
   if (keys.Space && player.grounded) player.vel.y = 6.5;
   toWorld(player.headLocal, player.head); gather(player.head, 3.2);
-  moveBody(dt); keepInside();
+  moveZip(dt); moveBody(dt); keepInside(); toWorld(player.headLocal, player.head); collectOrbs(dt, false);
   rig.position.copy(player.head); rig.rotation.y = 0;
   camera.position.set(0, 0, 0); camera.rotation.set(lookY, lookX, 0, 'YXZ');
 }
@@ -655,16 +938,17 @@ function size() {
 }
 addEventListener('resize', size); size();
 
+moveZip(0);
 let before = 0;
 renderer.setAnimationLoop((time, frame) => {
   const dt = Math.min(1 / 30, Math.max(0.001, (time - before) / 1000)); before = time;
+  clock.value = time / 1000 % 6283;
   if (inVR && frame) frameVR(frame, dt);
   else if (mode === 'walk') frameWalk(dt);
   else if (mode === 'menu') frameMenu(time);
   renderer.render(scene, camera);
-  renderer.shadowMap.autoUpdate = false; // nothing in the world moves, so shadows are drawn once
 });
-window.gym = { FEEL, player, solids, stepVR, placePlayer, turnPlayer, distance, gather, renderer, START };
+window.gym = { zip, orbs, gloves, get orbCount() { return orbCount; }, scene, camera, rig, GRAB, FEEL, player, solids, stepVR, placePlayer, turnPlayer, distance, gather, renderer, START };
 }
 </script>
 </body>

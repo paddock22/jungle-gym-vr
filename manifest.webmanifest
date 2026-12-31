@@ -1,13 +1,13 @@
 {
   "name": "Jungle Gym VR",
   "short_name": "Jungle Gym",
-  "description": "A VR playground where you run, jump and climb with your hands.",
+  "description": "A neon VR climbing playground: run, jump and climb with your hands, and grab anything light blue.",
   "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#7cc8e8",
-  "theme_color": "#d9482f",
+  "background_color": "#050712",
+  "theme_color": "#050712",
   "icons": [
     { "src": "icon-192.png", "type": "image/png", "sizes": "192x192", "purpose": "any" },
     { "src": "icon-512.png", "type": "image/png", "sizes": "512x512", "purpose": "any" }
