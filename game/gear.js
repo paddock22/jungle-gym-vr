@@ -22,7 +22,7 @@ const own = {}, spots = [null, null, null], pads = { left: null, right: null }; 
 const padFor = { weapon: 'right', armor: 'left' };
 for (const u of ALL) own[u.id] = 0;
 try {
-  const s = JSON.parse(localStorage.getItem('jungle-gym-upgrades')) || {}, taken = new Set();
+  const s = JSON.parse(localStorage.getItem('neon-strider-vr-gear')) || {}, taken = new Set();
   for (const u of ALL) own[u.id] = Math.min(5, Math.max(0, Math.floor(s.own && s.own[u.id]) || 0));
   const good = id => { const u = ITEMS.find(u => u.id === id); if (!u || !own[id] || taken.has(id)) return null; taken.add(id); return id; };
   for (const p of ['left', 'right']) { const id = s.pads && s.pads[p]; if (id && find(id) && padFor[find(id).cls] === p) pads[p] = good(id); }
@@ -36,7 +36,7 @@ function useUpgrades() {
   const n = DASH[equipped('dash')].n; if (n !== player.dashMax) player.dashes = n; player.dashMax = n;
 }
 useUpgrades();
-const saveAll = () => { try { localStorage.setItem('jungle-gym-orbs', gems); localStorage.setItem('jungle-gym-upgrades', JSON.stringify({ own, spots, pads })); } catch (e) {} };
+const saveAll = () => { try { localStorage.setItem('neon-strider-vr-gems', gems); localStorage.setItem('neon-strider-vr-gear', JSON.stringify({ own, spots, pads })); } catch (e) {} };
 
 /* ---- the symbols, all drawn by hand ---- */
 function shapeOf(x, points, fill, line, w) {

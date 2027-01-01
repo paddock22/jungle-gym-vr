@@ -7,7 +7,7 @@ const ORB_KINDS = {
 };
 const ORB = { size: 0.13 };
 let gems = 0;
-try { gems = Math.max(0, parseInt(localStorage.getItem('jungle-gym-orbs')) || 0); } catch (e) {}
+try { gems = Math.max(0, parseInt(localStorage.getItem('neon-strider-vr-gems')) || 0); } catch (e) {}
 const num = n => n.toLocaleString('en-US');
 const orbMove = 'vec3 at = instanceMatrix[3].xyz; float big = length(instanceMatrix[0].xyz); at.y += sin(time * 2.0 + at.x * 3.0 + at.z) * 0.035;';
 const orbPaint = new THREE.ShaderMaterial({ uniforms: { time: clock },
@@ -34,7 +34,7 @@ const orbSets = Object.values(BIOMES).map(b => { const list = orbs.filter(o => o
 orbs.forEach(o => setOrb(o, sizeOf(o)));
 // white orbs remember when you took them, also after you close the game
 const whites = orbs.filter(o => o.kind === 'white'), whiteKey = o => o.biome.name; let whiteTaken = {};
-try { whiteTaken = JSON.parse(localStorage.getItem('jungle-gym-white')) || {}; } catch (e) {}
+try { whiteTaken = JSON.parse(localStorage.getItem('neon-strider-vr-white')) || {}; } catch (e) {}
 for (const o of whites) { const left = ORB_KINDS.white.back - (Date.now() - (whiteTaken[whiteKey(o)] || 0)) / 1000; if (left > 0) { o.wait = Math.min(left, ORB_KINDS.white.back); setOrb(o, 0); } }
 // orbs that fall out of enemies
 const drops = Array.from({ length: 40 }, () => ({ p: v3(0, -99, 0), v: v3(), kind: 'yellow', life: 0, pop: 0 })); orbMeshes(drops); drops.forEach(o => setOrb(o, 0));
@@ -57,7 +57,7 @@ function collectOrbs(dt, handsToo) {
     if (o.wait > 0) { o.wait -= dt; if (o.wait <= 0) { if (near2(o.p, player.head, 3)) o.wait = 1; else { o.wait = 0; setOrb(o, sizeOf(o)); } } continue; }
     if (o.locked) continue;
     const who = touchesOrb(o.p, handsToo); if (who < 0) continue;
-    o.wait = ORB_KINDS[o.kind].back; if (o.kind === 'white') { whiteTaken[whiteKey(o)] = Date.now(); try { localStorage.setItem('jungle-gym-white', JSON.stringify(whiteTaken)); } catch (e) {} if (chest && o === chest.orb) chest.shut = o.wait; }
+    o.wait = ORB_KINDS[o.kind].back; if (o.kind === 'white') { whiteTaken[whiteKey(o)] = Date.now(); try { localStorage.setItem('neon-strider-vr-white', JSON.stringify(whiteTaken)); } catch (e) {} if (chest && o === chest.orb) chest.shut = o.wait; }
     takeOrb(o, who);
   }
   for (const o of drops) {

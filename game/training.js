@@ -236,7 +236,7 @@ function buildTraining() {
     zipLine(v3(x + 1.9, y + 1.4, z), v3(x + 34, 2.4, z + 6));
   });
 
-  /* ---- south: the first jungle gym, now the easy yard ---- */
+  /* ---- south: the first yard, now the easy one ---- */
   part(0, 0, () => {
     box(-20.4, 2.5, -1.7, 0.6, 5, 7.8, C.violet); box(-20.4, 5.05, -1.7, 0.6, 0.1, 7.8, C.pink); // the two rock walls stand on their own now
     box(20.4, 2.5, 9.6, 0.6, 5, 7.4, C.violet); box(20.4, 5.05, 9.6, 0.6, 0.1, 7.4, C.pink);
@@ -318,7 +318,7 @@ function buildTraining() {
     }
     for (const t of [0.2, 0.5, 0.8]) orb(0, sag(t) + 0.6, from + (to - from) * t);
 
-    // the bar cube, a real jungle gym
+    // the bar cube
     const gx = 11, gz = -5.5, S = 1.25;
     for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
       const a = (i - 1.5) * S, b = (j - 1.5) * S, e = 1.5 * S;
