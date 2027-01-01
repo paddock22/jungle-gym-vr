@@ -1,4 +1,4 @@
-/* Jungle Gym VR: the building blocks, the land, touching, and how you move. */
+/* Neon Strider VR: the building blocks, the land, touching, and how you move. */
 const $ = id => document.getElementById(id);
 const V3 = THREE.Vector3;
 const v3 = (x, y, z) => new V3(x, y, z);
