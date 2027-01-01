@@ -1,9 +1,10 @@
 // Keeps a copy of the game on the headset, so the app also opens without internet.
 // Online, the newest game page always wins.
-const CACHE = 'jungle-gym-3';
+const CACHE = 'jungle-gym-4';
 const THREE_JS = 'https://cdn.jsdelivr.net/npm/three@0.159.0/build/three.min.js';
+const GAME = ['core', 'draw', 'training', 'nature', 'orbs', 'hands', 'gear', 'enemies', 'main'].map(f => `game/${f}.js`);
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', THREE_JS])).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', ...GAME, THREE_JS])).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(all => Promise.all(all.filter(k => k.startsWith('jungle-gym-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));

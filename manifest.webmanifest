@@ -1,7 +1,7 @@
 {
   "name": "Jungle Gym VR",
   "short_name": "Jungle Gym",
-  "description": "A giant neon VR parkour world: run, jump, climb and dash with your hands, and spend orbs on upgrades.",
+  "description": "A neon nature VR world with nine biomes: run, jump, climb, swim and fight with your hands, and spend gems on gear.",
   "id": "./",
   "start_url": "./",
   "scope": "./",
