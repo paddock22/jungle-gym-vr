@@ -20,7 +20,6 @@ const FEEL = {
   bodyDrop: 0.36,     // how far the body is under the head
   groundDrag: 4,
   slideDrag: 0.25,
-  turn: Math.PI / 4,
   grabReach: 0.13,    // how close your hand must be to something light blue
   grabEarly: 0.35,    // you may squeeze this many seconds before you touch it
   grabBreak: 0.8,     // you lose your grip if your real hand is this far away
@@ -261,26 +260,6 @@ function placePlayer(at, faceYaw, headYaw = 0) {
   toWorld(player.headLocal, player.head); player.lastHead.copy(player.head);
   for (const h of player.hands) { h.fresh = true; h.touching = h.was = false; h.grip = null; h.wet.copy(h.local); }
   player.ready = true;
-}
-function turnPlayer(angle) {
-  toWorld(player.headLocal, player.head);
-  const keep = player.head.clone();
-  player.yaw += angle;
-  toWorld(player.headLocal, player.head);
-  player.pos.add(keep.sub(player.head));
-  player.vel.applyAxisAngle(UP, angle);
-  for (const s of player.history) s.v.applyAxisAngle(UP, angle);
-  // if you are holding on, you turn around the hand that holds
-  const held = player.hands.find(h => h.grip);
-  if (held) {
-    handNow(held);
-    const shift = gripPoint(held).sub(held.now);
-    player.pos.add(shift); toWorld(player.headLocal, player.head); gather(player.head, 3.2);
-    if (distance(player.head) < FEEL.headSize) { player.pos.sub(shift); for (const h of player.hands) h.grip = null; }
-    toWorld(player.headLocal, player.head); player.lastHead.copy(player.head);
-  }
-  player.lastPos.copy(player.pos);
-  for (const h of player.hands) if (h !== held) { h.grip = null; h.fresh = true; h.was = false; }
 }
 
 const pc = v3(), pn = v3();

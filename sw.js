@@ -1,6 +1,6 @@
 // Keeps a copy of the game on the headset, so the app also opens without internet.
 // Online, the newest game page always wins.
-const CACHE = 'neon-strider-vr-1';
+const CACHE = 'neon-strider-vr-2';
 const THREE_JS = 'https://cdn.jsdelivr.net/npm/three@0.159.0/build/three.min.js';
 const GAME = ['core', 'draw', 'training', 'nature', 'orbs', 'hands', 'gear', 'enemies', 'main'].map(f => `game/${f}.js`);
 self.addEventListener('install', e => {

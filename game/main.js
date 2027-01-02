@@ -69,7 +69,7 @@ onOut = () => { tone('sawtooth', 300, 50, 0.25, 0.8); }; onTravel = () => { tone
 onSplash = v => tone('triangle', 420, 110, Math.min(0.3, 0.06 + v * 0.03), 0.28); onChest = () => ding(523, 659, 784, 1047);
 
 /* ================= VR ================= */
-let inVR = false, turned = false, holdHome = 0, dashHeld = false;
+let inVR = false, holdHome = 0, dashHeld = false;
 const ea = new THREE.Euler(), qa = new THREE.Quaternion(), qYaw = new THREE.Quaternion(), rayWay = v3(0, 0, -1);
 function frameVR(frame, dt) {
   const space = renderer.xr.getReferenceSpace(), pose = space && frame.getViewerPose(space); if (!pose) return;
@@ -83,7 +83,6 @@ function frameVR(frame, dt) {
     me.main = pull(0); me.pull = pull(1); me.squeeze = me.squeeze ? me.pull > 0.3 : me.pull > 0.5; // main trigger = weapon or shield, lower trigger = grab
     if (pad) {
       const low = pull(4) > 0.5; if (i === 0) home = low; else { wantDash = low && !dashHeld; dashHeld = low; } // the lower button: X on the left, A on the right
-      if (i === 1) { const x = pad.axes.length > 2 ? pad.axes[2] : pad.axes[0] || 0; if (Math.abs(x) > 0.7 && !turned) { turned = true; turnPlayer(-Math.sign(x) * FEEL.turn); } if (Math.abs(x) < 0.3) turned = false; }
     }
     const grip = frame.getPose(src.gripSpace || src.targetRaySpace, space); if (!grip) continue;
     const a = grip.transform.position, b = grip.transform.orientation; me.local.set(a.x, a.y, a.z); me.seen = true; gloves[i].quaternion.set(b.x, b.y, b.z, b.w);
